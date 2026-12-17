@@ -59,6 +59,10 @@ const userSchema = new mongoose.Schema(
     monthlySalary: {
       type: Number
     },
+    permissions: {
+      type: [String],
+      default: []
+    },
     
     // Additional Personal Info
     gender: { type: String },
@@ -80,7 +84,7 @@ const userSchema = new mongoose.Schema(
     // Security Info
     mustChangePassword: {
       type: Boolean,
-      default: true,
+      default: false,
     },
     passwordChangedAt: {
       type: Date,

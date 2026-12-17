@@ -1,10 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { getAppointments, createAppointment, updateAppointmentStatus } = require('../controllers/appointmentController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 
-// Protect all appointment routes
+// Protect all appointment routes with Appointments permission or admin
 router.use(protect);
+router.use(requirePermission('Appointments'));
+
 
 router.route('/')
   .get(getAppointments)

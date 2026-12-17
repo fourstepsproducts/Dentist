@@ -8,10 +8,12 @@ const {
   deletePatient,
   addPatientRecordItem,
 } = require('../controllers/patientController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 
-// All patient endpoints are protected by token authentication
+// All patient endpoints are protected by token authentication and require 'Patient Records' permission or admin
 router.use(protect);
+router.use(requirePermission('Patient Records'));
+
 
 router.route('/')
   .get(getPatients)

@@ -11,6 +11,7 @@ import { ConfirmModal } from '../../../components/ui/ConfirmModal';
 import { Badge } from '../../../components/ui/Badge';
 import { showToast } from '../../../utils/toast';
 import { cn } from '../../../lib/utils';
+import { calculateAge, formatDate, getTodayDateString, isFutureDate } from '../../../utils/date';
 
 const PatientRecords = () => {
   const navigate = useNavigate();
@@ -23,6 +24,7 @@ const PatientRecords = () => {
   const [editingPatient, setEditingPatient] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState({ isOpen: false, patientId: null, patientName: '' });
   const [isDeleting, setIsDeleting] = useState(false);
+  const [dobError, setDobError] = useState('');
 
   // Form State
   const defaultFormData = {
@@ -78,6 +80,13 @@ const PatientRecords = () => {
         },
       }));
     } else {
+      if (name === 'dateOfBirth') {
+        if (value && isFutureDate(value)) {
+          setDobError('Date of birth cannot be in the future.');
+        } else {
+          setDobError('');
+        }
+      }
       setFormData((prev) => ({ ...prev, [name]: value }));
     }
   };
@@ -85,17 +94,19 @@ const PatientRecords = () => {
   const handleOpenRegister = () => {
     setEditingPatient(null);
     setFormData(defaultFormData);
+    setDobError('');
     setIsRegModalOpen(true);
   };
 
   const handleOpenEdit = (patient) => {
     setEditingPatient(patient);
+    const dobStr = patient.dateOfBirth ? patient.dateOfBirth.substring(0, 10) : '';
     setFormData({
       name: patient.name,
       phone: patient.phone,
       email: patient.email || '',
       gender: patient.gender,
-      dateOfBirth: patient.dateOfBirth ? patient.dateOfBirth.substring(0, 10) : '',
+      dateOfBirth: dobStr,
       address: patient.address,
       emergencyContact: {
         name: patient.emergencyContact?.name || '',
@@ -103,6 +114,11 @@ const PatientRecords = () => {
         phone: patient.emergencyContact?.phone || '',
       },
     });
+    if (dobStr && isFutureDate(dobStr)) {
+      setDobError('Date of birth cannot be in the future.');
+    } else {
+      setDobError('');
+    }
     setIsRegModalOpen(true);
   };
 
@@ -110,6 +126,12 @@ const PatientRecords = () => {
     e.preventDefault();
     if (!formData.name || !formData.phone || !formData.dateOfBirth || !formData.gender || !formData.address) {
       showToast.warning('Please fill in all required fields.');
+      return;
+    }
+
+    if (isFutureDate(formData.dateOfBirth)) {
+      setDobError('Date of birth cannot be in the future.');
+      showToast.error('Date of birth cannot be in the future.');
       return;
     }
 
@@ -129,6 +151,7 @@ const PatientRecords = () => {
       }
       setIsRegModalOpen(false);
       setFormData(defaultFormData);
+      setDobError('');
       fetchPatients(searchQuery);
     } catch (err) {
       console.error(err);
@@ -178,27 +201,6 @@ const PatientRecords = () => {
       console.error(err);
       showToast.error('Error fetching patient history details.');
     }
-  };
-
-  const calculateAge = (dob) => {
-    if (!dob) return '-';
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const m = today.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    return age;
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
   };
 
   return (
@@ -261,7 +263,21 @@ const PatientRecords = () => {
                     <td className="px-6 py-4 font-semibold text-slate-700">{p.patientId}</td>
                     <td className="px-6 py-4 font-semibold text-slate-900">{p.name}</td>
                     <td className="px-6 py-4 text-slate-600">
-                      {calculateAge(p.dateOfBirth)} yrs <span className="text-xs text-slate-400 block">{formatDate(p.dateOfBirth)}</span>
+                      {(() => {
+                        const age = calculateAge(p.dateOfBirth);
+                        if (age === 'Invalid DOB') {
+                          return (
+                            <span className="font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded text-xs inline-block">
+                              Invalid DOB
+                            </span>
+                          );
+                        }
+                        if (typeof age === 'number') {
+                          return <span className="font-medium text-slate-800">{age} yrs</span>;
+                        }
+                        return <span>{age}</span>;
+                      })()}
+                      <span className="text-xs text-slate-400 block mt-0.5">{formatDate(p.dateOfBirth)}</span>
                     </td>
                     <td className="px-6 py-4">
                       <span
@@ -369,10 +385,17 @@ const PatientRecords = () => {
               <Input
                 type="date"
                 name="dateOfBirth"
+                max={getTodayDateString()}
                 value={formData.dateOfBirth}
                 onChange={handleFormChange}
                 required
+                className={dobError ? 'border-red-400 focus:border-red-500 focus:ring-red-500/20' : ''}
               />
+              {dobError && (
+                <p className="text-xs text-red-600 font-medium mt-1">
+                  {dobError}
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-slate-600">Gender *</label>
@@ -480,7 +503,22 @@ const PatientRecords = () => {
                 </div>
                 <div className="flex items-center gap-2 text-sm text-slate-600">
                   <Calendar size={15} className="text-slate-400" />
-                  <span className="font-semibold text-slate-700">DOB:</span> {formatDate(selectedPatient.dateOfBirth)} ({calculateAge(selectedPatient.dateOfBirth)} yrs)
+                  <span className="font-semibold text-slate-700">DOB:</span>{' '}
+                  {formatDate(selectedPatient.dateOfBirth)}{' '}
+                  {(() => {
+                    const age = calculateAge(selectedPatient.dateOfBirth);
+                    if (age === 'Invalid DOB') {
+                      return (
+                        <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded ml-1">
+                          Invalid DOB
+                        </span>
+                      );
+                    }
+                    if (typeof age === 'number') {
+                      return `(${age} yrs)`;
+                    }
+                    return '';
+                  })()}
                 </div>
                 <div className="flex items-center gap-2 text-sm text-slate-600">
                   <Activity size={15} className="text-slate-400" />

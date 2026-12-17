@@ -16,6 +16,106 @@ const getTodayDateStr = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+/**
+ * Safely parse appointment date and time into epoch milliseconds.
+ * Does not compare formatted strings alphabetically.
+ * Handles Date objects, ISO strings, timestamp numbers, separate time strings,
+ * and invalid/missing values safely.
+ */
+const parseAppointmentDateTime = (appt) => {
+  if (!appt) return { timestamp: Infinity, isValid: false };
+
+  const rawDate = appt.date ?? appt.appointmentDate;
+  const rawTime = appt.time ?? appt.appointmentTime;
+
+  if (!rawDate && !rawTime) {
+    return { timestamp: Infinity, isValid: false };
+  }
+
+  // Helper to parse time string like "05:10 PM", "17:10", "7:39 pm"
+  const parseTimeString = (timeStr) => {
+    if (!timeStr || typeof timeStr !== 'string') return null;
+    const match = timeStr.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+    if (!match) return null;
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const seconds = match[3] ? parseInt(match[3], 10) : 0;
+    const meridiem = match[4] ? match[4].toUpperCase() : null;
+
+    if (meridiem === 'PM' && hours < 12) hours += 12;
+    if (meridiem === 'AM' && hours === 12) hours = 0;
+
+    return { hours, minutes, seconds };
+  };
+
+  let d = null;
+  if (rawDate instanceof Date) {
+    if (!isNaN(rawDate.getTime())) {
+      d = new Date(rawDate.getTime());
+    }
+  } else if (typeof rawDate === 'number') {
+    const temp = new Date(rawDate);
+    if (!isNaN(temp.getTime())) {
+      d = temp;
+    }
+  } else if (typeof rawDate === 'string' && rawDate.trim()) {
+    const parsed = new Date(rawDate.trim());
+    if (!isNaN(parsed.getTime())) {
+      d = parsed;
+    }
+  }
+
+  const parsedTime = parseTimeString(rawTime);
+
+  // If time is separately provided, apply it to the date
+  if (parsedTime) {
+    if (d) {
+      d = new Date(d);
+      d.setHours(parsedTime.hours, parsedTime.minutes, parsedTime.seconds, 0);
+    } else {
+      d = new Date();
+      d.setHours(parsedTime.hours, parsedTime.minutes, parsedTime.seconds, 0);
+    }
+  }
+
+  if (d && !isNaN(d.getTime())) {
+    return { timestamp: d.getTime(), isValid: true };
+  }
+
+  return { timestamp: Infinity, isValid: false };
+};
+
+/**
+ * Sort comparator for appointments:
+ * 1. Appointment date in ascending chronological order
+ * 2. On same date, appointment time in ascending chronological order
+ * 3. Tie-breaker 1: Appointment createdAt
+ * 4. Tie-breaker 2: Patient createdAt
+ * 5. Tie-breaker 3: Stable ID
+ */
+const sortAppointmentsChronologically = (a, b) => {
+  const parsedA = parseAppointmentDateTime(a);
+  const parsedB = parseAppointmentDateTime(b);
+
+  if (parsedA.timestamp !== parsedB.timestamp) {
+    return parsedA.timestamp - parsedB.timestamp;
+  }
+
+  const createdA = a?.createdAt ? new Date(a.createdAt).getTime() : 0;
+  const createdB = b?.createdAt ? new Date(b.createdAt).getTime() : 0;
+  if (createdA !== createdB) {
+    return createdA - createdB;
+  }
+
+  const patientCreatedA = a?.patient?.createdAt ? new Date(a.patient.createdAt).getTime() : 0;
+  const patientCreatedB = b?.patient?.createdAt ? new Date(b.patient.createdAt).getTime() : 0;
+  if (patientCreatedA !== patientCreatedB) {
+    return patientCreatedA - patientCreatedB;
+  }
+
+  return String(a?._id || '').localeCompare(String(b?._id || ''));
+};
+
 // @desc    Get eligible appointments for the queue table (Scheduled & Missed not yet checked in)
 // @route   GET /api/queue
 // @access  Private
@@ -47,32 +147,20 @@ const getQueue = async (req, res) => {
     const eligible = appointments.filter((appt) => appt.patient && !appt.patient.isDeleted);
 
     // 4. SORTING:
-    // PRIMARY RULE:
-    // Patient registered earliest receives lowest serial number (oldest patient registration first).
-    // Tie-breaker 1: Appointment creation timestamp
-    // Tie-breaker 2: Stable unique identifier
-    eligible.sort((a, b) => {
-      const regTimeA = a.patient?.createdAt ? new Date(a.patient.createdAt).getTime() : 0;
-      const regTimeB = b.patient?.createdAt ? new Date(b.patient.createdAt).getTime() : 0;
+    // Sort appointments chronologically by appointment date and time in ascending order
+    eligible.sort(sortAppointmentsChronologically);
 
-      if (regTimeA !== regTimeB) {
-        return regTimeA - regTimeB;
-      }
+    // Calculate index of earliest appointment eligible for check-in
+    const eligibleStatuses = ['Scheduled', 'Missed'];
+    const nextEligibleIndex = eligible.findIndex(
+      (appt) => eligibleStatuses.includes(appt.status) && !appt.actualCheckInTime
+    );
 
-      const apptCreatedA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const apptCreatedB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-
-      if (apptCreatedA !== apptCreatedB) {
-        return apptCreatedA - apptCreatedB;
-      }
-
-      return String(a._id).localeCompare(String(b._id));
-    });
-
-    // 5. Dynamically calculate serial numbers (1, 2, 3...)
+    // 5. Dynamically calculate serial numbers (1, 2, 3...) after sorting
     const queueList = eligible.map((appt, index) => ({
       ...appt,
       serialNumber: index + 1,
+      isNext: index === nextEligibleIndex,
     }));
 
     const stats = {

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { 
   Home, Users, Package, Settings, Stethoscope, Activity, 
@@ -7,6 +7,12 @@ import {
   FileCheck, Truck, Beaker, DollarSign, CreditCard, HelpCircle, BarChart2
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { AuthContext } from '../../context/AuthContext';
+import { 
+  hasManagementAccess, 
+  hasClinicAccess, 
+  hasInventoryAccess 
+} from '../../utils/permissions';
 
 /**
  * Route-aware matching logic:
@@ -22,7 +28,6 @@ const isRouteActive = (linkPath, currentPath) => {
   if (currentPath === linkPath) return true;
 
   // 1. Appointments workflow mapping:
-  // /clinic/queue directly highlights Appointments
   if (linkPath === '/clinic/appointments') {
     if (currentPath === '/clinic/queue' || currentPath.startsWith('/clinic/queue')) {
       return true;
@@ -30,18 +35,39 @@ const isRouteActive = (linkPath, currentPath) => {
   }
 
   // 2. Clinical Visits mapping:
-  // /clinic/diagnosis-treatment is labeled "Clinical Visits" in the UI
   if (linkPath === '/clinic/diagnosis-treatment') {
     if (
       currentPath === '/clinic/clinical-visits' || 
       currentPath.startsWith('/clinic/clinical-visits') || 
+      currentPath === '/clinic/visits' || 
+      currentPath.startsWith('/clinic/visits') || 
       currentPath.startsWith('/clinic/diagnosis-treatment')
     ) {
       return true;
     }
   }
 
-  // 3. Add Products mapping for Inventory
+  // 3. Patient Records mapping:
+  if (linkPath === '/clinic/patient-records') {
+    if (
+      currentPath === '/clinic/patients' || 
+      currentPath.startsWith('/clinic/patients')
+    ) {
+      return true;
+    }
+  }
+
+  // 4. Treatment Records mapping:
+  if (linkPath === '/clinic/treatment-records') {
+    if (
+      currentPath === '/clinic/treatments' || 
+      currentPath.startsWith('/clinic/treatments')
+    ) {
+      return true;
+    }
+  }
+
+  // 5. Add Products mapping for Inventory
   if (linkPath === '/inventory/add-products') {
     if (currentPath === '/inventory/items' || currentPath.startsWith('/inventory/items')) {
       return true;
@@ -58,48 +84,92 @@ const isRouteActive = (linkPath, currentPath) => {
 
 const Sidebar = ({ role, closeSidebar }) => {
   const location = useLocation();
+  const { user, hasPermission } = useContext(AuthContext);
 
-  const clinicLinks = [
-    { name: 'Dashboard', path: '/clinic/dashboard', icon: LayoutDashboard },
-    { name: 'Patient Records', path: '/clinic/patient-records', icon: Users },
-    { name: 'Appointments', path: '/clinic/appointments', icon: Calendar },
-    { name: 'Clinical Visits', path: '/clinic/diagnosis-treatment', icon: Stethoscope },
-    { name: 'Treatment Records', path: '/clinic/treatment-records', icon: ClipboardList },
-    { name: 'Document Upload', path: '/clinic/documents', icon: UploadCloud },
-    { name: 'Profile', path: '/clinic/profile', icon: User },
+  const userRole = (role || user?.role || '').toLowerCase();
+  const isAdmin = userRole === 'admin';
+
+  const managementNavItems = [
+    { name: 'Staff Management', path: '/admin/staff', icon: Users, perm: 'Staff Management' },
+    { name: 'Doctor Management', path: '/admin/doctors', icon: Stethoscope, perm: 'Doctor Management' },
+    { name: 'Lab Management', path: '/admin/labs', icon: Package, perm: 'Lab Management' },
+    { name: 'Financial Reports', path: '/admin/financial-reports', icon: Activity, perm: 'Financial Reports' },
   ];
 
-  const inventoryLinks = [
-    { name: 'Dashboard', path: '/inventory/dashboard', icon: LayoutDashboard },
-    { name: 'Add Products', path: '/inventory/add-products', icon: Package },
+  const clinicNavItems = [
+    { name: 'Patient Records', path: '/clinic/patient-records', icon: Users, perm: 'Patient Records' },
+    { name: 'Appointments', path: '/clinic/appointments', icon: Calendar, perm: 'Appointments' },
+    { name: 'Clinical Visits', path: '/clinic/diagnosis-treatment', icon: Stethoscope, perm: 'Clinical Visits' },
+    { name: 'Treatment Records', path: '/clinic/treatment-records', icon: ClipboardList, perm: 'Treatment Records' },
+    { name: 'Document Upload', path: '/clinic/documents', icon: UploadCloud, perm: 'Document Upload' },
+    { name: 'Profile', path: '/clinic/profile', icon: User, perm: 'Profile' },
   ];
 
-  const userRole = (role || '').toLowerCase();
+  const inventoryNavItems = [
+    { name: 'Add Products', path: '/inventory/add-products', icon: Package, perm: 'Inventory' },
+  ];
 
-  const getLinks = () => {
-    switch (userRole) {
-      case 'admin':
-        return [
-          { name: 'Dashboard', path: '/admin/dashboard', icon: Home },
-          { name: 'Staff Management', path: '/admin/staff', icon: Users },
-          { name: 'Doctor Management', path: '/admin/doctors', icon: Stethoscope },
-          { name: 'Lab Management', path: '/admin/labs', icon: Package },
-          { name: 'Financial Reports', path: '/admin/financial-reports', icon: Activity },
-        ];
-      default:
-        // Render clinicLinks for all other clinic staff (doctor, nurse, receptionist, etc.)
-        return clinicLinks;
-    }
-  };
+  // Determine authorized sections based on user permissions
+  const canAccessManagement = hasManagementAccess(user);
+  const canAccessClinic = hasClinicAccess(user);
+  const canAccessInventory = hasInventoryAccess(user);
 
-  const links = getLinks();
+  const sections = [];
+
+  // 1. Management Section
+  if (canAccessManagement) {
+    const permittedManagementPages = isAdmin
+      ? managementNavItems
+      : managementNavItems.filter(item => hasPermission(item.perm));
+
+    sections.push({
+      id: 'management',
+      title: 'Management',
+      items: [
+        { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+        ...permittedManagementPages
+      ]
+    });
+  }
+
+  // 2. Clinic Section
+  if (canAccessClinic) {
+    const permittedClinicPages = isAdmin
+      ? clinicNavItems
+      : clinicNavItems.filter(item => hasPermission(item.perm));
+
+    sections.push({
+      id: 'clinic',
+      title: 'Clinic',
+      items: [
+        { name: 'Dashboard', path: '/clinic/dashboard', icon: LayoutDashboard },
+        ...permittedClinicPages
+      ]
+    });
+  }
+
+  // 3. Inventory Section
+  if (canAccessInventory) {
+    const permittedInventoryPages = isAdmin || hasPermission('Inventory')
+      ? inventoryNavItems
+      : inventoryNavItems.filter(item => hasPermission(item.perm));
+
+    sections.push({
+      id: 'inventory',
+      title: 'Inventory',
+      items: [
+        { name: 'Dashboard', path: '/inventory/dashboard', icon: LayoutDashboard },
+        ...permittedInventoryPages
+      ]
+    });
+  }
 
   const renderNavItem = (link) => {
     const isActive = isRouteActive(link.path, location.pathname);
 
     return (
       <NavLink
-        key={link.name}
+        key={`${link.path}-${link.name}`}
         to={link.path}
         onClick={closeSidebar}
         className={cn(
@@ -127,49 +197,16 @@ const Sidebar = ({ role, closeSidebar }) => {
         <span className="font-bold text-lg text-textPrimary tracking-tight">Oasis Dental</span>
       </div>
       <nav className="flex-1 px-4 py-6 overflow-y-auto space-y-4">
-        
-        {userRole === 'inventory' ? (
-          <div className="space-y-4">
-            <span className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              INVENTORY
+        {sections.map((section, idx) => (
+          <div key={section.id} className={idx > 0 ? "pt-4 border-t border-slate-100" : ""}>
+            <span className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+              {section.title}
             </span>
             <div className="space-y-1">
-              {inventoryLinks.map(renderNavItem)}
+              {section.items.map(renderNavItem)}
             </div>
           </div>
-        ) : (
-          <>
-            <div className="space-y-1">
-              {links.map(renderNavItem)}
-            </div>
-
-            {/* Clinic Section (For Admins) */}
-            {userRole === 'admin' && (
-              <>
-                <div className="pt-4 border-t border-slate-100">
-                  <div className="px-3 py-2 text-sm font-bold text-slate-700 uppercase tracking-wider">
-                    Clinic
-                  </div>
-                  
-                  <div className="mt-2 space-y-1">
-                    {clinicLinks.map(renderNavItem)}
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-slate-100">
-                  <div className="px-3 py-2 text-sm font-bold text-slate-700 uppercase tracking-wider">
-                    Inventory
-                  </div>
-                  
-                  <div className="mt-2 space-y-1">
-                    {inventoryLinks.map(renderNavItem)}
-                  </div>
-                </div>
-              </>
-            )}
-          </>
-        )}
-
+        ))}
       </nav>
     </div>
   );

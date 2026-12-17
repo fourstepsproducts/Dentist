@@ -3,6 +3,8 @@ const User = require('../models/User');
 
 const Admin = require('../models/Admin');
 
+const { AVAILABLE_PERMISSIONS } = require('../utils/permissions');
+
 const protect = async (req, res, next) => {
   let token;
 
@@ -18,8 +20,14 @@ const protect = async (req, res, next) => {
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
       let user = await Admin.findById(decoded.id).select('-password');
-      if (!user) {
+      if (user) {
+        // Admin gets all permissions
+        user.permissions = [...AVAILABLE_PERMISSIONS];
+      } else {
         user = await User.findById(decoded.id).select('-password');
+        if (user && !user.permissions) {
+          user.permissions = [];
+        }
       }
       
       if (!user) {
@@ -43,19 +51,48 @@ const protect = async (req, res, next) => {
 // Role authorization middleware
 const authorizeRoles = (...roles) => {
   return (req, res, next) => {
-    console.log(`[AUTH DEBUG] Required roles: ${roles}`);
-    console.log(`[AUTH DEBUG] User found: ${req.user ? req.user.email : 'No user'}`);
-    console.log(`[AUTH DEBUG] User role: ${req.user ? req.user.role : 'No role'}`);
-    
-    if (!req.user || !roles.includes(req.user.role)) {
-      console.log(`[AUTH DEBUG] FAILED - returning 403`);
+    if (!req.user || !roles.map(r => r.toLowerCase()).includes(req.user.role.toLowerCase())) {
       return res.status(403).json({
         message: `Role (${req.user ? req.user.role : 'none'}) is not allowed to access this resource`,
       });
     }
-    console.log(`[AUTH DEBUG] PASSED`);
     next();
   };
 };
 
-module.exports = { protect, authorizeRoles };
+/**
+ * Permission-based authorization middleware
+ * Checks if the user is an admin OR possesses at least one of the specified permissions.
+ * Usage: requirePermission('Patient Records') or requirePermission(['Clinical Visits', 'Treatment Records'])
+ */
+const requirePermission = (...requiredPermissions) => {
+  // Flatten array in case an array was passed as single argument
+  const flatRequired = requiredPermissions.flat().map(p => p.trim().toLowerCase());
+
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Not authorized, please log in' });
+    }
+
+    // System Admins always bypass permission restrictions
+    if (req.user.role && req.user.role.toLowerCase() === 'admin') {
+      return next();
+    }
+
+    const userPermissions = (req.user.permissions || []).map(p => p.trim().toLowerCase());
+
+    // Check if user has at least one of the required permissions
+    const hasAccess = flatRequired.some(reqPerm => userPermissions.includes(reqPerm));
+
+    if (!hasAccess) {
+      return res.status(403).json({
+        message: `Access denied. Requires permission: ${requiredPermissions.flat().join(' or ')}`
+      });
+    }
+
+    next();
+  };
+};
+
+module.exports = { protect, authorizeRoles, requirePermission };
+

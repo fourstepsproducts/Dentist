@@ -60,33 +60,66 @@ function App() {
       <Route element={<ProtectedRoute />}>
         <Route element={<DashboardLayout />}>
           
-          {/* Admin Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/clinical-users" element={<ClinicalUsers />} />
-            <Route path="/admin/inventory-users" element={<InventoryUsers />} />
-            <Route path="/admin/staff" element={<StaffManagement />} />
-            <Route path="/admin/doctors" element={<DoctorManagement />} />
-            <Route path="/admin/labs" element={<LabManagement />} />
-            <Route path="/admin/financial-reports" element={<FinancialReports />} />
+          {/* Management / Admin Routes with granular permissions */}
+          <Route path="/admin/dashboard" element={<ProtectedRoute requiredSection="management" />}>
+            <Route index element={<AdminDashboard />} />
+          </Route>
+          <Route path="/admin/clinical-users" element={<ProtectedRoute requiredSection="management" requiredPermission="Staff Management" />}>
+            <Route index element={<ClinicalUsers />} />
+          </Route>
+          <Route path="/admin/inventory-users" element={<ProtectedRoute requiredSection="management" requiredPermission="Staff Management" />}>
+            <Route index element={<InventoryUsers />} />
+          </Route>
+          <Route path="/admin/staff" element={<ProtectedRoute requiredSection="management" requiredPermission="Staff Management" />}>
+            <Route index element={<StaffManagement />} />
+          </Route>
+          <Route path="/admin/doctors" element={<ProtectedRoute requiredSection="management" requiredPermission="Doctor Management" />}>
+            <Route index element={<DoctorManagement />} />
+          </Route>
+          <Route path="/admin/labs" element={<ProtectedRoute requiredSection="management" requiredPermission="Lab Management" />}>
+            <Route index element={<LabManagement />} />
+          </Route>
+          <Route path="/admin/financial-reports" element={<ProtectedRoute requiredSection="management" requiredPermission="Financial Reports" />}>
+            <Route index element={<FinancialReports />} />
           </Route>
 
-          {/* Clinic Portal Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['clinic_all']} />}>
-            <Route path="/clinic/dashboard" element={<DynamicDashboard />} />
-            <Route path="/clinic/patient-records" element={<PatientRecords />} />
-            <Route path="/clinic/chief-complaint" element={<Navigate to="/clinic/appointments" replace />} />
-            <Route path="/clinic/diagnosis-treatment" element={<DiagnosisTreatment />} />
-            <Route path="/clinic/treatment-records" element={<TreatmentRecords />} />
-            <Route path="/clinic/appointments" element={<Appointments />} />
-            <Route path="/clinic/queue" element={<PatientQueue />} />
-            <Route path="/clinic/documents" element={<Documents />} />
-            <Route path="/clinic/profile" element={<Profile />} />
-            <Route path="/clinic/settings" element={<Settings />} />
+          {/* Clinic Portal Routes with granular permissions */}
+          <Route path="/clinic" element={<Navigate to="/clinic/dashboard" replace />} />
+          <Route path="/clinic/dashboard" element={<ProtectedRoute requiredSection="clinic" />}>
+            <Route index element={<DynamicDashboard />} />
+          </Route>
+          <Route path="/clinic/patient-records" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Patient Records" />}>
+            <Route index element={<PatientRecords />} />
+          </Route>
+          <Route path="/clinic/patients" element={<Navigate to="/clinic/patient-records" replace />} />
+          <Route path="/clinic/chief-complaint" element={<Navigate to="/clinic/appointments" replace />} />
+          <Route path="/clinic/diagnosis-treatment" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Clinical Visits" />}>
+            <Route index element={<DiagnosisTreatment />} />
+          </Route>
+          <Route path="/clinic/visits" element={<Navigate to="/clinic/diagnosis-treatment" replace />} />
+          <Route path="/clinic/clinical-visits" element={<Navigate to="/clinic/diagnosis-treatment" replace />} />
+          <Route path="/clinic/treatment-records" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Treatment Records" />}>
+            <Route index element={<TreatmentRecords />} />
+          </Route>
+          <Route path="/clinic/treatments" element={<Navigate to="/clinic/treatment-records" replace />} />
+          <Route path="/clinic/appointments" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Appointments" />}>
+            <Route index element={<Appointments />} />
+          </Route>
+          <Route path="/clinic/queue" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Appointments" />}>
+            <Route index element={<PatientQueue />} />
+          </Route>
+          <Route path="/clinic/documents" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Document Upload" />}>
+            <Route index element={<Documents />} />
+          </Route>
+          <Route path="/clinic/profile" element={<ProtectedRoute requiredSection="clinic" requiredPermission="Profile" />}>
+            <Route index element={<Profile />} />
+          </Route>
+          <Route path="/clinic/settings" element={<ProtectedRoute requiredSection="clinic" />}>
+            <Route index element={<Settings />} />
           </Route>
 
           {/* Inventory Routes */}
-          <Route element={<ProtectedRoute allowedRoles={['inventory', 'admin']} />}>
+          <Route element={<ProtectedRoute requiredSection="inventory" />}>
             <Route element={
               <InventoryProvider>
                 <Outlet />
@@ -113,6 +146,7 @@ function App() {
               <Route path="/inventory/settings" element={<InventorySettings />} />
             </Route>
           </Route>
+
 
         </Route>
       </Route>

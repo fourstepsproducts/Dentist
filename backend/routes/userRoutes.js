@@ -7,11 +7,12 @@ const {
   updateUser,
   deleteUser,
 } = require('../controllers/userController');
-const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 
-// All routes here are protected and require 'admin' role
+// All routes here are protected and require 'admin' or 'Staff Management' permission
 router.use(protect);
-router.use(authorizeRoles('admin'));
+router.use(requirePermission('Staff Management'));
+
 
 router.post('/', createUser);
 router.get('/staff', getAllStaff);

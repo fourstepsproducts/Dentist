@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api';
-import { Plus, Search, Filter, Edit2, Trash2, Eye, EyeOff, DollarSign } from 'lucide-react';
+import { Plus, Search, Filter, Edit2, Trash2, Eye, EyeOff, DollarSign, ShieldCheck, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Badge } from '../../components/ui/Badge';
@@ -10,6 +10,9 @@ import { Modal } from '../../components/ui/Modal';
 import { ConfirmModal } from '../../components/ui/ConfirmModal';
 import { Card } from '../../components/ui/Card';
 import { showToast } from '../../utils/toast';
+import StaffPermissionsControl from '../../components/admin/StaffPermissionsControl';
+import PermissionsModal from '../../components/admin/PermissionsModal';
+import { getRoleDefaultPermissions } from '../../utils/permissions';
 
 const StaffManagement = () => {
   const [staffList, setStaffList] = useState([]);
@@ -22,6 +25,12 @@ const StaffManagement = () => {
   const [editingId, setEditingId] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSavingStaff, setIsSavingStaff] = useState(false);
+
+  // Access Permissions State
+  const [permissions, setPermissions] = useState([]);
+  const [isPermissionsExpanded, setIsPermissionsExpanded] = useState(false);
+  const [permissionsModal, setPermissionsModal] = useState({ isOpen: false, staff: null });
 
   const [newRoleData, setNewRoleData] = useState({ name: '', description: '' });
   const [isSavingRole, setIsSavingRole] = useState(false);
@@ -78,12 +87,22 @@ const StaffManagement = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
+  const handleRoleChange = (selectedRole) => {
+    setFormData(prev => ({ ...prev, role: selectedRole }));
+    // Automatically load newly selected role's default permissions
+    const defaults = getRoleDefaultPermissions(selectedRole);
+    setPermissions(defaults);
+  };
+
   const closeModal = () => {
     setIsModalOpen(false);
     setEditingId(null);
     setFormData(defaultFormData);
+    setPermissions([]);
+    setIsPermissionsExpanded(false);
     setShowPassword(false);
     setShowConfirmPassword(false);
+    setIsSavingStaff(false);
   };
 
   const handleEditStaff = (staff) => {
@@ -96,7 +115,21 @@ const StaffManagement = () => {
       password: '',
       confirmPassword: ''
     });
+    // Load employee's current permissions or fall back to role defaults
+    if (Array.isArray(staff.permissions) && staff.permissions.length > 0) {
+      setPermissions(staff.permissions);
+    } else {
+      setPermissions(getRoleDefaultPermissions(staff.role));
+    }
+    setIsPermissionsExpanded(false);
     setIsModalOpen(true);
+  };
+
+  const handleOpenPermissionsModal = (staff) => {
+    setPermissionsModal({
+      isOpen: true,
+      staff
+    });
   };
 
   const handleSaveStaff = async (e) => {
@@ -109,6 +142,7 @@ const StaffManagement = () => {
     }
 
     try {
+      setIsSavingStaff(true);
       const token = localStorage.getItem('token');
       const config = { headers: { Authorization: `Bearer ${token}` } };
       
@@ -118,7 +152,8 @@ const StaffManagement = () => {
         role: formData.role,
         department: 'Administration',
         status: 'Active',
-        monthlySalary: Number(formData.monthlySalary)
+        monthlySalary: Number(formData.monthlySalary),
+        permissions: permissions
       };
       
       if (formData.password) {
@@ -138,8 +173,11 @@ const StaffManagement = () => {
     } catch (err) {
       console.error(err);
       showToast.error(err.response?.data?.message || 'Error saving staff member.');
+    } finally {
+      setIsSavingStaff(false);
     }
   };
+
 
   const handleDeleteStaff = (staff) => {
     setDeleteConfirm({ isOpen: true, staffId: staff._id || staff.id, staffName: staff.name });
@@ -213,6 +251,15 @@ const StaffManagement = () => {
                 <div key={staff._id || staff.id} className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow relative flex flex-col justify-between min-w-0">
                   <div>
                     <div className="absolute top-4 right-4 flex gap-1 z-10">
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        onClick={() => handleOpenPermissionsModal(staff)} 
+                        title="Manage Permissions"
+                        className="text-slate-400 hover:text-blue-600 hover:bg-blue-50 h-8 w-8 bg-white/80 backdrop-blur-sm shadow-sm border border-slate-100"
+                      >
+                        <ShieldCheck size={14} />
+                      </Button>
                       <Button variant="ghost" size="icon" onClick={() => handleEditStaff(staff)} className="text-slate-400 hover:text-blue-600 h-8 w-8 bg-white/80 backdrop-blur-sm shadow-sm border border-slate-100">
                         <Edit2 size={14} />
                       </Button>
@@ -220,7 +267,7 @@ const StaffManagement = () => {
                         <Trash2 size={14} />
                       </Button>
                     </div>
-                    <div className="flex justify-between items-start mb-4 pr-16 min-w-0">
+                    <div className="flex justify-between items-start mb-4 pr-24 min-w-0">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-lg shrink-0">
                           {staff.name?.charAt(0) || 'U'}
@@ -258,6 +305,27 @@ const StaffManagement = () => {
                         <span className="font-semibold text-slate-900 truncate" title={staff.role}>{staff.role || '-'}</span>
                       </div>
                     </div>
+
+                    {/* Permissions Action Row */}
+                    <div className="pt-3 mt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                        <ShieldCheck size={14} className="text-blue-600 shrink-0" />
+                        <span>
+                          <strong className="text-slate-800 font-semibold">
+                            {Array.isArray(staff.permissions) ? staff.permissions.length : 0}
+                          </strong>{' '}
+                          Permissions
+                        </span>
+                      </div>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => handleOpenPermissionsModal(staff)}
+                        className="h-7 text-xs font-semibold text-blue-600 border-blue-200 hover:bg-blue-50 px-2.5"
+                      >
+                        Permissions
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -278,7 +346,7 @@ const StaffManagement = () => {
       />
 
       {/* Main Staff Form Modal */}
-      <Modal isOpen={isModalOpen} onClose={closeModal} title={editingId ? "Edit Staff" : "Add New Staff"} maxWidth="max-w-md">
+      <Modal isOpen={isModalOpen} onClose={closeModal} title={editingId ? "Edit Staff" : "Add New Staff"} maxWidth="max-w-xl">
         <form className="space-y-6" onSubmit={handleSaveStaff}>
           <div className="flex flex-col space-y-4">
             <div className="space-y-2">
@@ -306,7 +374,7 @@ const StaffManagement = () => {
               <label className="text-sm font-medium text-slate-700">Role</label>
               <SearchableSelect
                 value={formData.role}
-                onChange={(val) => setFormData(prev => ({ ...prev, role: val }))}
+                onChange={handleRoleChange}
                 placeholder="Select Role"
                 searchPlaceholder="Search roles..."
                 options={roles.map(r => ({ label: r.name, value: r.name }))}
@@ -314,6 +382,50 @@ const StaffManagement = () => {
               />
               {!formData.role && <input type="text" required className="hidden" />}
             </div>
+
+            {/* Expandable Section: Configure Access Permissions */}
+            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setIsPermissionsExpanded(!isPermissionsExpanded)}
+                className="w-full px-4 py-3 flex items-center justify-between text-left bg-slate-50 hover:bg-slate-100/80 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-blue-600 shrink-0" />
+                  <span className="text-sm font-semibold text-slate-800">
+                    Configure Access Permissions
+                  </span>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                    {permissions.length} Selected
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-slate-400">
+                  <span className="text-xs text-slate-400 font-normal hidden sm:inline">
+                    {isPermissionsExpanded ? 'Collapse' : 'Customize'}
+                  </span>
+                  {isPermissionsExpanded ? (
+                    <ChevronUp size={18} />
+                  ) : (
+                    <ChevronDown size={18} />
+                  )}
+                </div>
+              </button>
+
+              {isPermissionsExpanded && (
+                <div className="p-4 border-t border-slate-200 bg-white space-y-2">
+                  <p className="text-xs text-slate-500 mb-2">
+                    Permissions determine which sections of the application this staff member can access. Changing the role resets these to role defaults.
+                  </p>
+                  <StaffPermissionsControl
+                    selectedPermissions={permissions}
+                    onChange={setPermissions}
+                    role={formData.role}
+                    disabled={isSavingStaff}
+                  />
+                </div>
+              )}
+            </div>
+
             <div className="space-y-2">
               <label className="text-sm font-medium text-slate-700">Monthly Salary</label>
               <Input 
@@ -374,11 +486,26 @@ const StaffManagement = () => {
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
-            <Button variant="ghost" onClick={(e) => { e.preventDefault(); closeModal(); }}>Cancel</Button>
-            <Button type="submit">Save Staff Member</Button>
+            <Button variant="ghost" onClick={(e) => { e.preventDefault(); closeModal(); }} disabled={isSavingStaff}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSavingStaff}>
+              {isSavingStaff ? "Saving..." : (editingId ? "Save Changes" : "Save Staff Member")}
+            </Button>
           </div>
         </form>
       </Modal>
+
+      {/* Dedicated Permissions Modal for Existing Staff */}
+      <PermissionsModal
+        isOpen={permissionsModal.isOpen}
+        onClose={() => setPermissionsModal({ isOpen: false, staff: null })}
+        staff={permissionsModal.staff}
+        onPermissionsUpdated={() => {
+          fetchStaff();
+        }}
+      />
+
 
       {/* Dynamic "+ Create New Role" Sub-Modal */}
       <Modal 

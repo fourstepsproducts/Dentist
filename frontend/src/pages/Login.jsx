@@ -4,6 +4,7 @@ import { AuthContext } from '../context/AuthContext';
 import { motion } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff, Stethoscope } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { getDefaultDashboard } from '../utils/permissions';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -17,9 +18,7 @@ const Login = () => {
 
   useEffect(() => {
     if (user) {
-      if (user.role.toLowerCase() === 'admin') navigate('/admin/dashboard');
-      else if (user.role.toLowerCase() === 'inventory') navigate('/inventory/dashboard');
-      else navigate('/clinic/dashboard');
+      navigate(getDefaultDashboard(user));
     }
   }, [user, navigate]);
 
@@ -29,9 +28,7 @@ const Login = () => {
     setIsLoading(true);
     try {
       const userData = await login(email, password);
-      if (userData.role.toLowerCase() === 'admin') navigate('/admin/dashboard');
-      else if (userData.role.toLowerCase() === 'inventory') navigate('/inventory/dashboard');
-      else navigate('/clinic/dashboard');
+      navigate(getDefaultDashboard(userData));
     } catch (err) {
       setError(err);
     } finally {

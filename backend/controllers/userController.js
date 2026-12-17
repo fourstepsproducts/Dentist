@@ -1,12 +1,13 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const { sanitizePermissions, getRoleDefaultPermissions } = require('../utils/permissions');
 
 // @desc    Create a new user
 // @route   POST /api/users
 // @access  Private/Admin
 const createUser = async (req, res) => {
   try {
-    const { name, email, password, role, phone, department, status, employeeId } = req.body;
+    const { name, email, password, role, phone, department, status, employeeId, permissions } = req.body;
 
     if (!name || !email || !password || !role) {
       return res.status(400).json({ message: 'Please add all required fields' });
@@ -16,6 +17,21 @@ const createUser = async (req, res) => {
     const userExists = await User.findOne({ email });
     if (userExists) {
       return res.status(400).json({ message: 'User already exists' });
+    }
+
+    // Determine permissions
+    let resolvedPermissions = Array.isArray(permissions)
+      ? sanitizePermissions(permissions)
+      : getRoleDefaultPermissions(role);
+
+    // Security check: non-admins cannot grant permissions they do not possess
+    if (req.user && req.user.role && req.user.role.toLowerCase() !== 'admin') {
+      const callerPerms = (req.user.permissions || []).map(p => p.toLowerCase());
+      for (const p of resolvedPermissions) {
+        if (!callerPerms.includes(p.toLowerCase())) {
+          return res.status(403).json({ message: `Cannot grant permission '${p}' which you do not possess` });
+        }
+      }
     }
 
     // Hash password
@@ -36,6 +52,7 @@ const createUser = async (req, res) => {
       status: status || 'Active',
       employeeId: finalEmployeeId,
       isActive: status === 'Active' ? true : false,
+      permissions: resolvedPermissions
     });
 
     if (user) {
@@ -49,6 +66,7 @@ const createUser = async (req, res) => {
         status: user.status,
         employeeId: user.employeeId,
         isActive: user.isActive,
+        permissions: user.permissions
       });
     } else {
       res.status(400).json({ message: 'Invalid user data' });
@@ -93,7 +111,7 @@ const updateUser = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const { name, email, password, role, isActive, phone, department, status, employeeId } = req.body;
+    const { name, email, password, role, isActive, phone, department, status, employeeId, permissions } = req.body;
     
     // Resolve isActive / status sync
     let finalIsActive = isActive;
@@ -111,6 +129,29 @@ const updateUser = async (req, res) => {
       status,
       employeeId
     };
+
+    if (permissions !== undefined) {
+      if (!Array.isArray(permissions)) {
+        return res.status(400).json({ message: 'Permissions must be an array' });
+      }
+
+      // Security check: users cannot modify their own permissions if non-admin
+      if (req.user && req.user._id && req.user._id.toString() === req.params.id && req.user.role.toLowerCase() !== 'admin') {
+        return res.status(403).json({ message: 'Users cannot modify their own permissions' });
+      }
+
+      // Security check: non-admins cannot grant permissions they do not possess
+      if (req.user && req.user.role && req.user.role.toLowerCase() !== 'admin') {
+        const callerPerms = (req.user.permissions || []).map(p => p.toLowerCase());
+        for (const p of permissions) {
+          if (!callerPerms.includes(p.toLowerCase())) {
+            return res.status(403).json({ message: `Cannot grant permission '${p}' which you do not possess` });
+          }
+        }
+      }
+
+      updatedData.permissions = sanitizePermissions(permissions);
+    }
 
     // Remove undefined values
     Object.keys(updatedData).forEach(key => updatedData[key] === undefined && delete updatedData[key]);
@@ -131,6 +172,7 @@ const updateUser = async (req, res) => {
     res.status(500).json({ message: 'Server Error' });
   }
 };
+
 
 // @desc    Delete user
 // @route   DELETE /api/users/:id

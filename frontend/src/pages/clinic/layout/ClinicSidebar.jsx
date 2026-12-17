@@ -17,7 +17,27 @@ const isRouteActive = (linkPath, currentPath) => {
     if (
       currentPath === '/clinic/clinical-visits' || 
       currentPath.startsWith('/clinic/clinical-visits') || 
+      currentPath === '/clinic/visits' || 
+      currentPath.startsWith('/clinic/visits') || 
       currentPath.startsWith('/clinic/diagnosis-treatment')
+    ) {
+      return true;
+    }
+  }
+
+  if (linkPath === '/clinic/patient-records') {
+    if (
+      currentPath === '/clinic/patients' || 
+      currentPath.startsWith('/clinic/patients')
+    ) {
+      return true;
+    }
+  }
+
+  if (linkPath === '/clinic/treatment-records') {
+    if (
+      currentPath === '/clinic/treatments' || 
+      currentPath.startsWith('/clinic/treatments')
     ) {
       return true;
     }

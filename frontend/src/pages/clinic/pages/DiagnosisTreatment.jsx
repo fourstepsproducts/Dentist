@@ -26,8 +26,10 @@ const fmt = (d) => {
 const age = (dob) => {
   if (!dob) return null;
   const b = new Date(dob), t = new Date();
+  if (b.getTime() > t.getTime()) return 'Invalid DOB';
   let a = t.getFullYear() - b.getFullYear();
   if (t.getMonth() - b.getMonth() < 0 || (t.getMonth() === b.getMonth() && t.getDate() < b.getDate())) a--;
+  if (a < 0) return 'Invalid DOB';
   return `${a} yrs`;
 };
 

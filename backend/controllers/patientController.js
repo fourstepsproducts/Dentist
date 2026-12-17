@@ -133,6 +133,18 @@ const createPatient = async (req, res) => {
       return res.status(400).json({ message: 'Please provide all required fields' });
     }
 
+    // Validate Date of Birth: cannot be invalid or in the future
+    const parsedDob = new Date(dateOfBirth);
+    if (isNaN(parsedDob.getTime())) {
+      return res.status(400).json({ message: 'Invalid date of birth' });
+    }
+
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    if (parsedDob.getTime() > endOfToday.getTime()) {
+      return res.status(400).json({ message: 'Date of birth cannot be in the future.' });
+    }
+
     // ── Atomic Counter ID Generation ───────────────────────────────
     // generatePatientId() atomically increments a dedicated 'patient'
     // counter in the Counters collection using MongoDB's $inc operator.
@@ -146,7 +158,7 @@ const createPatient = async (req, res) => {
       phone,
       email,
       gender,
-      dateOfBirth,
+      dateOfBirth: parsedDob,
       address,
       emergencyContact,
     });
@@ -170,11 +182,25 @@ const updatePatient = async (req, res) => {
       return res.status(404).json({ message: 'Patient not found' });
     }
 
+    if (dateOfBirth !== undefined) {
+      const parsedDob = new Date(dateOfBirth);
+      if (isNaN(parsedDob.getTime())) {
+        return res.status(400).json({ message: 'Invalid date of birth' });
+      }
+
+      const endOfToday = new Date();
+      endOfToday.setHours(23, 59, 59, 999);
+      if (parsedDob.getTime() > endOfToday.getTime()) {
+        return res.status(400).json({ message: 'Date of birth cannot be in the future.' });
+      }
+
+      patient.dateOfBirth = parsedDob;
+    }
+
     patient.name = name || patient.name;
     patient.phone = phone || patient.phone;
     patient.email = email !== undefined ? email : patient.email;
     patient.gender = gender || patient.gender;
-    patient.dateOfBirth = dateOfBirth || patient.dateOfBirth;
     patient.address = address || patient.address;
     if (emergencyContact) {
       patient.emergencyContact = {

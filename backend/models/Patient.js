@@ -30,6 +30,15 @@ const patientSchema = new mongoose.Schema(
     dateOfBirth: {
       type: Date,
       required: true,
+      validate: {
+        validator: function (v) {
+          if (!v) return false;
+          const endOfToday = new Date();
+          endOfToday.setHours(23, 59, 59, 999);
+          return v.getTime() <= endOfToday.getTime();
+        },
+        message: 'Date of birth cannot be in the future.',
+      },
     },
     address: {
       type: String,

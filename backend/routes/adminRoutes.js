@@ -4,38 +4,46 @@ const {
   getStaff,
   createStaff,
   updateStaff,
+  updateStaffPermissions,
   deleteStaff,
   getDoctors,
   createDoctor,
   updateDoctor,
   deleteDoctor,
-  getDashboardCounts
+  getDashboardCounts,
+  getFinancialReports
 } = require('../controllers/adminController');
-const { protect, authorizeRoles } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 
-// All routes here are protected and require 'admin' role
+// All routes require authentication
 router.use(protect);
-router.use(authorizeRoles('admin'));
 
-// Staff Routes
+// Staff Routes (Admin or 'Staff Management' permission)
 router.route('/staff')
-  .get(getStaff)
-  .post(createStaff);
+  .get(requirePermission('Staff Management'), getStaff)
+  .post(requirePermission('Staff Management'), createStaff);
 
 router.route('/staff/:id')
-  .put(updateStaff)
-  .delete(deleteStaff);
+  .put(requirePermission('Staff Management'), updateStaff)
+  .delete(requirePermission('Staff Management'), deleteStaff);
 
-// Doctor Routes
+router.route('/staff/:id/permissions')
+  .put(requirePermission('Staff Management'), updateStaffPermissions);
+
+// Doctor Routes (Admin or 'Doctor Management' permission)
 router.route('/doctors')
-  .get(getDoctors)
-  .post(createDoctor);
+  .get(requirePermission('Doctor Management'), getDoctors)
+  .post(requirePermission('Doctor Management'), createDoctor);
 
 router.route('/doctors/:id')
-  .put(updateDoctor)
-  .delete(deleteDoctor);
+  .put(requirePermission('Doctor Management'), updateDoctor)
+  .delete(requirePermission('Doctor Management'), deleteDoctor);
 
-// Dashboard Routes
-router.get('/dashboard/counts', getDashboardCounts);
+// Dashboard Routes (Admin or 'Dashboard' permission)
+router.get('/dashboard/counts', requirePermission('Dashboard'), getDashboardCounts);
+
+// Financial Reports Route (Admin or 'Financial Reports' permission)
+router.get('/financial-reports', requirePermission('Financial Reports'), getFinancialReports);
 
 module.exports = router;
+

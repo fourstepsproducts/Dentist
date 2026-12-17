@@ -10,9 +10,11 @@ const {
   toggleEmergency,
   getPatientCheckInCandidates,
 } = require('../controllers/queueController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, requirePermission } = require('../middleware/authMiddleware');
 
 router.use(protect);
+router.use(requirePermission('Appointments'));
+
 
 router.get('/', getQueue);
 router.post('/checkin', checkInPatient);

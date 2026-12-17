@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { showToast } from '../../../utils/toast';
+import { calculateAge, formatDate } from '../../../utils/date';
 
 const Profile = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -68,27 +69,6 @@ const Profile = () => {
     } finally {
       setIsLoadingProfile(false);
     }
-  };
-
-  const calculateAge = (dob) => {
-    if (!dob) return '-';
-    const birthDate = new Date(dob);
-    const today = new Date();
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const m = today.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      age--;
-    }
-    return age;
-  };
-
-  const formatDate = (dateString) => {
-    if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
   };
 
   const formatTime = (dateString) => {
@@ -164,7 +144,12 @@ const Profile = () => {
                         <div className="text-xs text-slate-500 flex items-center gap-3 mt-1">
                           <span className="flex items-center gap-1"><Phone size={12}/> {p.phone}</span>
                           <span>•</span>
-                          <span>{calculateAge(p.dateOfBirth)} yrs</span>
+                          <span>
+                            {(() => {
+                              const age = calculateAge(p.dateOfBirth);
+                              return typeof age === 'number' ? `${age} yrs` : age;
+                            })()}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -203,7 +188,14 @@ const Profile = () => {
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-slate-600 font-medium">
-                        <span className="flex items-center gap-1.5"><Calendar size={16} className="text-slate-400" /> {calculateAge(patientDetails.dateOfBirth)} yrs ({patientDetails.gender})</span>
+                        <span className="flex items-center gap-1.5">
+                          <Calendar size={16} className="text-slate-400" />
+                          {(() => {
+                            const age = calculateAge(patientDetails.dateOfBirth);
+                            return typeof age === 'number' ? `${age} yrs` : age;
+                          })()}{' '}
+                          ({patientDetails.gender})
+                        </span>
                         <span className="flex items-center gap-1.5"><Phone size={16} className="text-slate-400" /> {patientDetails.phone}</span>
                         <span className="flex items-center gap-1.5"><MapPin size={16} className="text-slate-400" /> {patientDetails.address}</span>
                       </div>

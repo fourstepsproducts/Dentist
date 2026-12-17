@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect } from 'react';
 import api from '../api';
 import { jwtDecode } from 'jwt-decode';
+import { getRoleDefaultPermissions } from '../utils/permissions';
 
 export const AuthContext = createContext();
 
@@ -45,6 +46,7 @@ export const AuthProvider = ({ children }) => {
           name: res.data.name,
           email: res.data.email,
           role: res.data.role,
+          permissions: res.data.permissions || [],
           mustChangePassword: res.data.mustChangePassword,
         };
         localStorage.setItem('user', JSON.stringify(userData));
@@ -56,6 +58,22 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const hasPermission = (requiredPermission) => {
+    if (!user) return false;
+    if (user.role && user.role.toLowerCase() === 'admin') return true;
+
+    // Use assigned permissions, or fall back to role defaults if none assigned
+    const effectivePerms = (user.permissions && user.permissions.length > 0)
+      ? user.permissions
+      : getRoleDefaultPermissions(user.role);
+
+    const userPerms = (effectivePerms || []).map(p => p.toLowerCase().trim());
+    const reqList = (Array.isArray(requiredPermission) ? requiredPermission : [requiredPermission])
+      .map(p => p.toLowerCase().trim());
+
+    return reqList.some(rp => userPerms.includes(rp));
+  };
+
   const logout = () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
@@ -63,8 +81,9 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, hasPermission }}>
       {children}
     </AuthContext.Provider>
   );
+
 };

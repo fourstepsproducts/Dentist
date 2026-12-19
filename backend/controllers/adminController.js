@@ -424,24 +424,8 @@ const getDashboardCounts = async (req, res) => {
 // @desc    Get financial reports overview
 // @route   GET /api/admin/financial-reports
 // @access  Private (Financial Reports permission or Admin)
-const getFinancialReports = async (req, res) => {
-  try {
-    res.json({
-      summaryCards: [
-        { title: 'Total Revenue', value: '$124,500', trend: '+14%', up: true },
-        { title: "Today's Revenue", value: '$2,850', trend: '+5%', up: true },
-        { title: 'Pending Payments', value: '$12,400', trend: '-2%', up: false },
-        { title: 'Total Discounts', value: '$4,200', trend: '+1%', up: true },
-      ],
-      invoices: [
-        { id: 'INV-001', patient: 'Alice Smith', treatment: 'Root Canal', doctor: 'Dr. Michael Chen', cost: '$800', discount: '$50', paid: '$750', due: '$0', status: 'Paid', date: 'Oct 12, 2026' },
-        { id: 'INV-002', patient: 'Bob Johnson', treatment: 'Dental Implants', doctor: 'Dr. Sarah Wilson', cost: '$3,200', discount: '$200', paid: '$1,500', due: '$1,500', status: 'Partial', date: 'Oct 11, 2026' },
-        { id: 'INV-003', patient: 'Charlie Brown', treatment: 'Teeth Whitening', doctor: 'Dr. James Anderson', cost: '$250', discount: '$0', paid: '$0', due: '$250', status: 'Unpaid', date: 'Oct 10, 2026' },
-      ]
-    });
-  } catch (error) {
-    res.status(500).json({ message: 'Server Error fetching financial reports' });
-  }
+const getFinancialReports = (req, res) => {
+  res.status(501).json({ message: 'Financial reporting is unavailable until clinic billing is connected.' });
 };
 
 module.exports = {

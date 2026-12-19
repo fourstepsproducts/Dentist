@@ -12,7 +12,7 @@ import { ConfirmModal } from '../../../components/ui/ConfirmModal';
 import { showToast } from '../../../utils/toast';
 
 const Settings = () => {
-  const { settings, setSettings } = useContext(InventoryContext);
+  const { settings, setSettings, snapshot } = useContext(InventoryContext);
 
   const [activeSubTab, setActiveSubTab] = useState('categories'); // 'categories', 'tax', 'barcode', 'backup'
 
@@ -87,8 +87,7 @@ const Settings = () => {
   };
 
   const handleBackup = () => {
-    showToast.info('Simulating Database backup... Full inventory dataset downloaded as json file.');
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ settings }));
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(snapshot));
     const dlAnchorElem = document.createElement('a');
     dlAnchorElem.setAttribute("href",     dataStr     );
     dlAnchorElem.setAttribute("download", `oasis_dental_backup_${new Date().toISOString().split('T')[0]}.json`);
@@ -144,7 +143,7 @@ const Settings = () => {
               activeSubTab === 'backup' ? 'bg-primary/10 text-primary' : 'text-textSecondary hover:bg-slate-50 hover:text-textPrimary'
             }`}
           >
-            <HardDrive size={16} /> Backup & Restore
+            <HardDrive size={16} /> Inventory Backup
           </button>
         </Card>
 
@@ -308,8 +307,8 @@ const Settings = () => {
           {activeSubTab === 'backup' && (
             <div className="space-y-6">
               <div>
-                <h3 className="font-bold text-lg text-textPrimary">Backup & Database Recovery</h3>
-                <p className="text-xs text-textSecondary mt-0.5">Create emergency snapshot copies or restore dataset logs.</p>
+                <h3 className="font-bold text-lg text-textPrimary">Inventory Backup</h3>
+                <p className="text-xs text-textSecondary mt-0.5">Download a copy of the current inventory.</p>
               </div>
 
               <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4 max-w-md">

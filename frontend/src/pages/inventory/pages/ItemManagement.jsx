@@ -5,7 +5,7 @@ import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Card } from '../../../components/ui/Card';
 import { 
-  Plus, Search, Edit, Trash2, Download, Upload, 
+  Plus, Search, Edit, Trash2, Download,
   Barcode, CheckCircle, XCircle 
 } from 'lucide-react';
 import { ConfirmModal } from '../../../components/ui/ConfirmModal';
@@ -125,12 +125,6 @@ const ItemManagement = () => {
     document.body.removeChild(link);
   };
 
-  const handleImportExcelSimulate = () => {
-    showToast.info("Excel/CSV import simulated! Loading 3 new restorative items into inventory...");
-    addItem({ name: 'Dental Composites Kit A', category: 'Restorative', unit: 'Set', brand: '3M ESPE', description: 'Restoration composites kit imported', minStock: 5, maxStock: 20, quantity: 15, reservedQuantity: 0, supplierId: 1, costPrice: 95.00, sellingPrice: 150.00, status: 'Active', expiryDate: '2028-10-10' });
-    addItem({ name: 'Bonding Agent Refill', category: 'Restorative', unit: 'Bottle', brand: 'Hu-Friedy', description: 'Single bond adhesive', minStock: 10, maxStock: 40, quantity: 20, reservedQuantity: 0, supplierId: 2, costPrice: 35.00, sellingPrice: 50.00, status: 'Active', expiryDate: '2027-05-15' });
-  };
-
   return (
     <div className="space-y-6">
       {/* Title & Top Action */}
@@ -140,9 +134,6 @@ const ItemManagement = () => {
           <p className="text-textSecondary text-sm mt-1">Manage and track specifications, prices, and suppliers of clinic items.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={handleImportExcelSimulate}>
-            <Upload size={16} className="mr-2" /> Import Excel
-          </Button>
           <Button variant="outline" size="sm" onClick={handleExportExcel}>
             <Download size={16} className="mr-2" /> Export Excel
           </Button>

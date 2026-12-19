@@ -1,8 +1,25 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
+import api from '../api';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
-import { Calendar, Activity } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 
 const AdminDashboard = () => {
+  const [appointments, setAppointments] = useState(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/clinic-dashboard/stats', { signal: controller.signal })
+      .then(({ data }) => {
+        if (Number.isInteger(data.todayAppointments)) setAppointments(data.todayAppointments);
+        else setFailed(true);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, []);
+
   return (
     <div className="space-y-6">
       <div>
@@ -17,18 +34,9 @@ const AdminDashboard = () => {
             <Calendar className="h-4 w-4 text-textSecondary" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">142</div>
-            <p className="text-xs text-textSecondary mt-1">94% attendance rate</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">System Health</CardTitle>
-            <Activity className="h-4 w-4 text-success" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-success">Optimal</div>
-            <p className="text-xs text-textSecondary mt-1">All services operational</p>
+            <div aria-live="polite" className="text-2xl font-bold">
+              {failed ? 'Unavailable' : appointments ?? 'Loading?'}
+            </div>
           </CardContent>
         </Card>
       </div>

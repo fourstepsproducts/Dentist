@@ -43,7 +43,10 @@ const MaterialRequirements = () => {
   };
 
   const handleAction = (id, action) => {
-    updateMaterialRequirementStatus(id, action);
+    if (!updateMaterialRequirementStatus(id, action)) {
+      showToast.warning('Check the request status and available stock.');
+      return;
+    }
     showToast.success(`Requirement request marked as ${action}.`);
   };
 

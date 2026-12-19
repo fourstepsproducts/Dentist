@@ -13,8 +13,10 @@ const SummaryDashboard = () => {
   
   const currentInvValue = items.reduce((sum, item) => sum + (item.quantity * item.costPrice), 0);
   
+  const today = new Date();
+  const month = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const monthlyPurchases = purchaseOrders
-    .filter(po => new Date(po.orderDate).getMonth() === new Date().getMonth())
+    .filter(po => po.orderDate?.slice(0, 7) === month)
     .reduce((sum, po) => sum + po.totalAmount, 0);
 
   const monthlyPayments = payments
@@ -42,7 +44,7 @@ const SummaryDashboard = () => {
       {/* Title */}
       <div>
         <h1 className="text-2xl font-bold text-textPrimary tracking-tight">Summary Dashboard</h1>
-        <p className="text-textSecondary text-sm mt-1">Overall analytics, monthly spending summaries, consumption breakdown, and visual charts.</p>
+        <p className="text-textSecondary text-sm mt-1">Monthly spending, stock value, and material consumption.</p>
       </div>
 
       {/* Grid overview */}
@@ -93,74 +95,6 @@ const SummaryDashboard = () => {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Charts: Purchases vs Consumption */}
-        <Card className="lg:col-span-2 p-6 space-y-6">
-          <div className="flex justify-between items-center border-b border-border pb-3">
-            <h3 className="font-bold text-lg text-textPrimary">Purchases vs Consumption</h3>
-            <span className="text-xs text-textSecondary font-semibold">6-Month Trend Overview</span>
-          </div>
-
-          <div className="h-56 bg-slate-50 border border-slate-100 rounded-xl p-4 flex items-end justify-between relative overflow-hidden">
-            {/* Visual Bar representation */}
-            <div className="flex flex-col items-center space-y-2 z-10">
-              <div className="flex space-x-1.5 items-end h-36">
-                <div className="w-4 bg-blue-500 rounded-t h-[40px]" title="Purchases: $400"></div>
-                <div className="w-4 bg-emerald-500 rounded-t h-[60px]" title="Consumption: $600"></div>
-              </div>
-              <span className="text-2xs font-semibold text-textSecondary">Jan</span>
-            </div>
-
-            <div className="flex flex-col items-center space-y-2 z-10">
-              <div className="flex space-x-1.5 items-end h-36">
-                <div className="w-4 bg-blue-500 rounded-t h-[95px]" title="Purchases: $950"></div>
-                <div className="w-4 bg-emerald-500 rounded-t h-[50px]" title="Consumption: $500"></div>
-              </div>
-              <span className="text-2xs font-semibold text-textSecondary">Feb</span>
-            </div>
-
-            <div className="flex flex-col items-center space-y-2 z-10">
-              <div className="flex space-x-1.5 items-end h-36">
-                <div className="w-4 bg-blue-500 rounded-t h-[70px]" title="Purchases: $700"></div>
-                <div className="w-4 bg-emerald-500 rounded-t h-[80px]" title="Consumption: $800"></div>
-              </div>
-              <span className="text-2xs font-semibold text-textSecondary">Mar</span>
-            </div>
-
-            <div className="flex flex-col items-center space-y-2 z-10">
-              <div className="flex space-x-1.5 items-end h-36">
-                <div className="w-4 bg-blue-500 rounded-t h-[110px]" title="Purchases: $1100"></div>
-                <div className="w-4 bg-emerald-500 rounded-t h-[65px]" title="Consumption: $650"></div>
-              </div>
-              <span className="text-2xs font-semibold text-textSecondary">Apr</span>
-            </div>
-
-            <div className="flex flex-col items-center space-y-2 z-10">
-              <div className="flex space-x-1.5 items-end h-36">
-                <div className="w-4 bg-blue-500 rounded-t h-[85px]" title="Purchases: $850"></div>
-                <div className="w-4 bg-emerald-500 rounded-t h-[90px]" title="Consumption: $90"></div>
-              </div>
-              <span className="text-2xs font-semibold text-textSecondary">May</span>
-            </div>
-
-            <div className="flex flex-col items-center space-y-2 z-10">
-              <div className="flex space-x-1.5 items-end h-36">
-                <div className="w-4 bg-blue-500 rounded-t h-[120px]" title="Purchases: $1200"></div>
-                <div className="w-4 bg-emerald-500 rounded-t h-[105px]" title="Consumption: $1050"></div>
-              </div>
-              <span className="text-2xs font-semibold text-textSecondary">Jun</span>
-            </div>
-
-            {/* Grid Helper lines */}
-            <div className="absolute inset-x-0 bottom-1/4 border-b border-dashed border-slate-200 pointer-events-none"></div>
-            <div className="absolute inset-x-0 bottom-2/4 border-b border-dashed border-slate-200 pointer-events-none"></div>
-            <div className="absolute inset-x-0 bottom-3/4 border-b border-dashed border-slate-200 pointer-events-none"></div>
-          </div>
-          <div className="flex justify-center space-x-8 text-xs font-bold">
-            <span className="flex items-center gap-1.5 text-blue-600"><span className="w-3 h-3 bg-blue-500 rounded"></span> Purchases ($)</span>
-            <span className="flex items-center gap-1.5 text-emerald-600"><span className="w-3 h-3 bg-emerald-500 rounded"></span> Consumption ($)</span>
-          </div>
-        </Card>
-
         {/* Top Consumed Materials */}
         <Card className="p-6 space-y-4">
           <div className="border-b border-border pb-3 flex items-center space-x-2">

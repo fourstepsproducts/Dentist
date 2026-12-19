@@ -1,5 +1,5 @@
 import React, { useContext, useState } from 'react';
-import { InventoryContext } from '../../../context/InventoryContext';
+import { InventoryContext, remainingOrderItems } from '../../../context/InventoryContext';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
@@ -19,11 +19,16 @@ const GoodsReceived = () => {
   const [grnRemarks, setGrnRemarks] = useState('');
   const [receiptItems, setReceiptItems] = useState([]); // [{ itemId, quantityOrdered, quantityReceived, condition, remarks }]
 
+  const openOrders = purchaseOrders.filter(order =>
+    (order.status === 'Pending' || (order.status === 'Received' && goodsReceived.some(row => row.poNumber === order.poNumber))) &&
+    remainingOrderItems(order, goodsReceived).length > 0
+  );
+
   const handlePoChange = (poNum) => {
     setSelectedPoNumber(poNum);
     const poObj = purchaseOrders.find(p => p.poNumber === poNum);
     if (poObj) {
-      setReceiptItems(poObj.items.map(i => ({
+      setReceiptItems(remainingOrderItems(poObj, goodsReceived).map(i => ({
         itemId: i.itemId,
         quantityOrdered: i.quantity,
         quantityReceived: i.quantity, // default to fully received
@@ -63,12 +68,17 @@ const GoodsReceived = () => {
     const selectedPoObj = purchaseOrders.find(p => p.poNumber === selectedPoNumber);
     if (!selectedPoObj) return;
 
+    if (!receiptItems.some(row => row.quantityReceived > 0) ||
+        receiptItems.some(row => row.quantityReceived < 0 || row.quantityReceived > row.quantityOrdered)) {
+      showToast.warning('Enter a received quantity within the remaining order balance.');
+      return;
+    }
     receiveGoods({
       poNumber: selectedPoNumber,
       supplierId: selectedPoObj.supplierId,
       receivedBy,
       remarks: grnRemarks,
-      items: receiptItems.map(i => ({
+      items: receiptItems.filter(row => row.quantityReceived > 0).map(i => ({
         itemId: i.itemId,
         quantityReceived: i.quantityReceived,
         condition: i.condition,
@@ -101,7 +111,7 @@ const GoodsReceived = () => {
         </div>
         <Button 
           onClick={() => setIsModalOpen(true)} 
-          disabled={purchaseOrders.filter(p => p.status === 'Pending').length === 0}
+          disabled={openOrders.length === 0}
           size="sm"
         >
           <Plus size={16} className="mr-2" /> Log Received Goods
@@ -198,7 +208,7 @@ const GoodsReceived = () => {
                     required
                   >
                     <option value="">Select PO</option>
-                    {purchaseOrders.filter(p => p.status === 'Pending').map(p => (
+                    {openOrders.map(p => (
                       <option key={p.id} value={p.poNumber}>{p.poNumber} - ${p.totalAmount.toFixed(2)}</option>
                     ))}
                   </Select>

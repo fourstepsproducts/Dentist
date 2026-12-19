@@ -1,58 +1,23 @@
-import React, { createContext, useState, useEffect } from 'react';
+import { createContext, useState, useEffect, useMemo, useRef } from 'react';
+
+import api from '../api';
+
+export function remainingOrderItems(order, receipts) {
+  const quantities = new Map();
+  for (const item of order.items) {
+    const id = Number(item.itemId);
+    quantities.set(id, (quantities.get(id) || 0) + Number(item.quantity));
+  }
+  for (const receipt of receipts.filter(row => row.poNumber === order.poNumber)) {
+    for (const item of receipt.items) {
+      const id = Number(item.itemId);
+      quantities.set(id, (quantities.get(id) || 0) - Number(item.quantityReceived));
+    }
+  }
+  return Array.from(quantities, ([itemId, quantity]) => ({ itemId, quantity })).filter(row => row.quantity > 0);
+}
 
 export const InventoryContext = createContext();
-
-const initialItems = [
-  { id: 1, code: 'INV-001', name: 'Composite Resin', category: 'Restorative', unit: 'Syringe', brand: '3M ESPE', description: 'Light-cured nano-fill composite restorative', minStock: 15, maxStock: 60, quantity: 35, reservedQuantity: 5, supplierId: 1, costPrice: 45.00, sellingPrice: 65.00, status: 'Active', expiryDate: '2026-12-15' },
-  { id: 2, code: 'INV-002', name: 'Dental Mirror #4', category: 'Instruments', unit: 'Piece', brand: 'Hu-Friedy', description: 'Stainless steel front surface dental mirror', minStock: 10, maxStock: 30, quantity: 8, reservedQuantity: 0, supplierId: 2, costPrice: 12.50, sellingPrice: 20.00, status: 'Active', expiryDate: 'N/A' },
-  { id: 3, code: 'INV-003', name: 'Alginate Impression Powder', category: 'Impression', unit: 'Pack', brand: 'Dentsply Sirona', description: 'Dust-free fast set alginate impression material', minStock: 15, maxStock: 50, quantity: 12, reservedQuantity: 4, supplierId: 1, costPrice: 18.00, sellingPrice: 30.00, status: 'Active', expiryDate: '2026-10-30' },
-  { id: 4, code: 'INV-004', name: 'Surgical Gloves (Size M)', category: 'Disposable', unit: 'Box', brand: 'Cranberry', description: 'Latex-free sterile examination gloves, 100pcs/box', minStock: 20, maxStock: 150, quantity: 110, reservedQuantity: 10, supplierId: 3, costPrice: 25.00, sellingPrice: 35.00, status: 'Active', expiryDate: '2028-05-10' },
-  { id: 5, code: 'INV-005', name: 'Articulating Paper (Red/Blue)', category: 'Disposable', unit: 'Box', brand: 'Bausch', description: '200 microns micro-thin articulating paper', minStock: 5, maxStock: 25, quantity: 22, reservedQuantity: 2, supplierId: 1, costPrice: 15.00, sellingPrice: 22.00, status: 'Active', expiryDate: '2029-01-15' },
-  { id: 6, code: 'INV-006', name: 'Lidocaine 2% w/ Epinephrine', category: 'Anesthetics', unit: 'Box', brand: 'Septodont', description: 'Local dental anesthetic carpules, 50pcs/box', minStock: 15, maxStock: 80, quantity: 14, reservedQuantity: 3, supplierId: 3, costPrice: 60.00, sellingPrice: 90.00, status: 'Active', expiryDate: '2027-02-28' },
-  { id: 7, code: 'INV-007', name: 'Diamond Bur Kit', category: 'Instruments', unit: 'Set', brand: 'NSK', description: 'High-speed diamond rotation bur set, 10-piece', minStock: 5, maxStock: 15, quantity: 4, reservedQuantity: 0, supplierId: 2, costPrice: 120.00, sellingPrice: 180.00, status: 'Active', expiryDate: 'N/A' },
-];
-
-const initialSuppliers = [
-  { id: 1, name: 'Dental Hub Supplies', company: 'Dental Hub Pvt Ltd', contactPerson: 'John Doe', phone: '+1 555-0199', email: 'sales@dentalhub.com', address: '123 Medical Plaza, Suite A, New York, NY 10001', gstNumber: 'GST27AAACD1234F1Z1', paymentTerms: 'Net 30', outstandingAmount: 1250.00, status: 'Active' },
-  { id: 2, name: 'Elite Dental Instruments', company: 'Elite Instruments Corp', contactPerson: 'Sarah Connor', phone: '+1 555-0188', email: 'info@elitedental.com', address: '456 Steel St, Industrial District, Chicago, IL 60601', gstNumber: 'GST07AAACE5678G2Z2', paymentTerms: 'Net 15', outstandingAmount: 0.00, status: 'Active' },
-  { id: 3, name: 'Global Pharma Co', company: 'Global Pharma Distributors', contactPerson: 'Robert Vance', phone: '+1 555-0177', email: 'orders@globalpharma.com', address: '789 Pharmacy Way, Boston, MA 02101', gstNumber: 'GST33AAACG9012H3Z3', paymentTerms: 'COD', outstandingAmount: 450.00, status: 'Active' },
-];
-
-const initialPurchaseOrders = [
-  { id: 1, poNumber: 'PO-2026-001', supplierId: 1, orderDate: '2026-07-01', expectedDelivery: '2026-07-15', items: [{ itemId: 1, quantity: 20, costPrice: 45.00 }, { itemId: 3, quantity: 15, costPrice: 18.00 }], totalAmount: 1170.00, status: 'Pending', paymentStatus: 'Unpaid' },
-  { id: 2, poNumber: 'PO-2026-002', supplierId: 3, orderDate: '2026-06-25', expectedDelivery: '2026-07-05', items: [{ itemId: 6, quantity: 10, costPrice: 60.00 }], totalAmount: 600.00, status: 'Received', paymentStatus: 'Paid' },
-];
-
-const initialGoodsReceived = [
-  { id: 1, grnNumber: 'GRN-2026-001', poNumber: 'PO-2026-002', supplierId: 3, receivedDate: '2026-07-05', receivedBy: 'Alice Johnson', items: [{ itemId: 6, quantityReceived: 10, condition: 'Good', remarks: 'Sealed boxes' }], remarks: 'Delivered on time, excellent packaging.' }
-];
-
-const initialSupplies = [
-  { id: 1, supplierId: 1, itemId: 1, quantity: 20, supplyDate: '2026-06-20', invoiceNumber: 'INV-9981', purchaseCost: 900.00, deliveryStatus: 'Delivered', paymentStatus: 'Paid', notes: 'Regular monthly restoration kit refill' },
-  { id: 2, supplierId: 3, itemId: 4, quantity: 50, supplyDate: '2026-07-02', invoiceNumber: 'INV-1033', purchaseCost: 1250.00, deliveryStatus: 'Delivered', paymentStatus: 'Pending', notes: 'Examination gloves box restocking' }
-];
-
-const initialStockTransactions = [
-  { id: 1, itemId: 6, type: 'Stock In', quantity: 10, date: '2026-07-05T10:30:00Z', reference: 'GRN-2026-001', remarks: 'Purchase Order delivery' },
-  { id: 2, itemId: 1, type: 'Stock Out', quantity: -2, date: '2026-07-08T14:15:00Z', reference: 'Dr. Sarah (Restorative)', remarks: 'Used in operatory room 3' },
-  { id: 3, itemId: 3, type: 'Stock Adjustment', quantity: -3, date: '2026-07-08T16:00:00Z', reference: 'Inventory Audit', remarks: 'Damaged package discarded' },
-];
-
-const initialLaboratories = [
-  { id: 1, name: 'Orthodontic Lab Alpha', department: 'Orthodontics', incharge: 'Dr. Emily Stone', phone: '+1 555-0155', email: 'ortholab@oasis.com', status: 'Active' },
-  { id: 2, name: 'Prosthodontics Lab Beta', department: 'Prosthodontics', incharge: 'Dr. Marcus Vance', phone: '+1 555-0166', email: 'prostholab@oasis.com', status: 'Active' },
-];
-
-const initialMaterialRequirements = [
-  { id: 1, labId: 1, itemId: 1, requestedQuantity: 10, availableQuantity: 35, shortage: 0, priority: 'High', requiredDate: '2026-07-12', status: 'Pending' },
-  { id: 2, labId: 2, itemId: 3, requestedQuantity: 15, availableQuantity: 12, shortage: 3, priority: 'Medium', requiredDate: '2026-07-18', status: 'Pending' },
-];
-
-const initialPayments = [
-  { id: 1, supplierId: 1, invoiceNumber: 'INV-9981', amount: 900.00, paidAmount: 900.00, balance: 0.00, dueDate: '2026-07-20', paymentMethod: 'Bank Transfer', paymentStatus: 'Paid' },
-  { id: 2, supplierId: 3, invoiceNumber: 'INV-1033', amount: 1250.00, paidAmount: 800.00, balance: 450.00, dueDate: '2026-07-10', paymentMethod: 'Credit Card', paymentStatus: 'Partially Paid' },
-  { id: 3, supplierId: 1, invoiceNumber: 'INV-9985', amount: 1250.00, paidAmount: 0.00, balance: 1250.00, dueDate: '2026-07-15', paymentMethod: 'N/A', paymentStatus: 'Unpaid' },
-];
 
 const initialSettings = {
   categories: ['Restorative', 'Instruments', 'Impression', 'Disposable', 'Anesthetics', 'Equipment'],
@@ -63,70 +28,83 @@ const initialSettings = {
   notificationSettings: { lowStockThreshold: true, duePaymentsReminder: true, daysBeforeReminder: 5 },
 };
 
-export const InventoryProvider = ({ children }) => {
-  const [items, setItems] = useState(() => {
-    const saved = localStorage.getItem('inv_items');
-    return saved ? JSON.parse(saved) : initialItems;
-  });
+const inventoryKeys = ['items', 'suppliers', 'purchaseOrders', 'goodsReceived', 'supplies', 'stockTransactions', 'laboratories', 'materialRequirements', 'payments', 'settings'];
+const emptyInventory = Object.fromEntries(inventoryKeys.map(key => [key, key === 'settings' ? initialSettings : []]));
 
-  const [suppliers, setSuppliers] = useState(() => {
-    const saved = localStorage.getItem('inv_suppliers');
-    return saved ? JSON.parse(saved) : initialSuppliers;
-  });
+function readLegacyInventory() {
+  return Object.fromEntries(inventoryKeys.map(key => {
+    const saved = localStorage.getItem(`inv_${key}`);
+    return [key, saved ? JSON.parse(saved) : emptyInventory[key]];
+  }));
+}
 
-  const [purchaseOrders, setPurchaseOrders] = useState(() => {
-    const saved = localStorage.getItem('inv_purchaseOrders');
-    return saved ? JSON.parse(saved) : initialPurchaseOrders;
-  });
+export function InventoryProvider({ children }) {
+  const [server, setServer] = useState(null);
+  const [legacy, setLegacy] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/inventory', { signal: controller.signal }).then(({ data }) => {
+      if (!data.data) {
+        const saved = readLegacyInventory();
+        if (inventoryKeys.some(key => key !== 'settings' && saved[key].length) ||
+            JSON.stringify(saved.settings) !== JSON.stringify(initialSettings)) setLegacy(saved);
+      }
+      setServer(data);
+    }).catch(() => { if (!controller.signal.aborted) setError('Could not load clinic inventory.'); });
+    return () => controller.abort();
+  }, []);
+  if (error) return <p role="alert">{error} Refresh to retry.</p>;
+  if (!server) return <p>Loading clinic inventory?</p>;
+  if (legacy) return <section className="space-y-4">
+    <h2 className="font-bold">Existing inventory on this browser</h2>
+    <p>The shared inventory is empty. Import this browser?s records only if they belong to this clinic.</p>
+    <button className="underline mr-4" onClick={() => {
+      setServer({ ...server, initial: legacy });
+      setLegacy(null);
+    }}>Import browser inventory</button>
+    <button className="underline" onClick={() => setLegacy(null)}>Continue without importing</button>
+  </section>;
+  return <InventoryEditor server={server}>{children}</InventoryEditor>;
+}
 
-  const [goodsReceived, setGoodsReceived] = useState(() => {
-    const saved = localStorage.getItem('inv_goodsReceived');
-    return saved ? JSON.parse(saved) : initialGoodsReceived;
-  });
-
-  const [supplies, setSupplies] = useState(() => {
-    const saved = localStorage.getItem('inv_supplies');
-    return saved ? JSON.parse(saved) : initialSupplies;
-  });
-
-  const [stockTransactions, setStockTransactions] = useState(() => {
-    const saved = localStorage.getItem('inv_stockTransactions');
-    return saved ? JSON.parse(saved) : initialStockTransactions;
-  });
-
-  const [laboratories, setLaboratories] = useState(() => {
-    const saved = localStorage.getItem('inv_laboratories');
-    return saved ? JSON.parse(saved) : initialLaboratories;
-  });
-
-  const [materialRequirements, setMaterialRequirements] = useState(() => {
-    const saved = localStorage.getItem('inv_materialRequirements');
-    return saved ? JSON.parse(saved) : initialMaterialRequirements;
-  });
-
-  const [payments, setPayments] = useState(() => {
-    const saved = localStorage.getItem('inv_payments');
-    return saved ? JSON.parse(saved) : initialPayments;
-  });
-
-  const [settings, setSettings] = useState(() => {
-    const saved = localStorage.getItem('inv_settings');
-    return saved ? JSON.parse(saved) : initialSettings;
-  });
+function InventoryEditor({ children, server }) {
+  const initial = server.data || server.initial || emptyInventory;
+  const [items, setItems] = useState(initial.items);
+  const [suppliers, setSuppliers] = useState(initial.suppliers);
+  const [purchaseOrders, setPurchaseOrders] = useState(initial.purchaseOrders);
+  const [goodsReceived, setGoodsReceived] = useState(initial.goodsReceived);
+  const [supplies, setSupplies] = useState(initial.supplies);
+  const [stockTransactions, setStockTransactions] = useState(initial.stockTransactions);
+  const [laboratories, setLaboratories] = useState(initial.laboratories);
+  const [materialRequirements, setMaterialRequirements] = useState(initial.materialRequirements);
+  const [payments, setPayments] = useState(initial.payments);
+  const [settings, setSettings] = useState(initial.settings);
 
   const [notifications, setNotifications] = useState([]);
+  const snapshot = useMemo(() => ({ items, suppliers, purchaseOrders, goodsReceived, supplies, stockTransactions, laboratories, materialRequirements, payments, settings }), [items, suppliers, purchaseOrders, goodsReceived, supplies, stockTransactions, laboratories, materialRequirements, payments, settings]);
+  const saved = useRef(server.data || emptyInventory);
+  const revision = useRef(server.revision);
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
 
-  // Sync to LocalStorage
-  useEffect(() => { localStorage.setItem('inv_items', JSON.stringify(items)); }, [items]);
-  useEffect(() => { localStorage.setItem('inv_suppliers', JSON.stringify(suppliers)); }, [suppliers]);
-  useEffect(() => { localStorage.setItem('inv_purchaseOrders', JSON.stringify(purchaseOrders)); }, [purchaseOrders]);
-  useEffect(() => { localStorage.setItem('inv_goodsReceived', JSON.stringify(goodsReceived)); }, [goodsReceived]);
-  useEffect(() => { localStorage.setItem('inv_supplies', JSON.stringify(supplies)); }, [supplies]);
-  useEffect(() => { localStorage.setItem('inv_stockTransactions', JSON.stringify(stockTransactions)); }, [stockTransactions]);
-  useEffect(() => { localStorage.setItem('inv_laboratories', JSON.stringify(laboratories)); }, [laboratories]);
-  useEffect(() => { localStorage.setItem('inv_materialRequirements', JSON.stringify(materialRequirements)); }, [materialRequirements]);
-  useEffect(() => { localStorage.setItem('inv_payments', JSON.stringify(payments)); }, [payments]);
-  useEffect(() => { localStorage.setItem('inv_settings', JSON.stringify(settings)); }, [settings]);
+  useEffect(() => {
+    if (saveError || pending.current || inventoryKeys.every(key => snapshot[key] === saved.current[key])) return;
+    pending.current = true;
+    setSaving(true);
+    api.put('/inventory', { revision: revision.current, data: snapshot }).then(({ data }) => {
+      revision.current = data.revision;
+      saved.current = snapshot;
+    }).catch(error => {
+      setSaveError(error.response?.status === 409
+        ? 'Another session changed the inventory. Refresh to load it before re-entering your change.'
+        : 'Inventory save could not be confirmed. Refresh and check the record before retrying.');
+    }).finally(() => {
+      pending.current = false;
+      setSaving(false);
+    });
+  }, [snapshot, saving, saveError]);
 
   // Generate real-time notifications on load and when state changes
   useEffect(() => {
@@ -259,36 +237,24 @@ export const InventoryProvider = ({ children }) => {
       quantity: newItem.baseQuantity,
       reference: 'Initial Stock',
       remarks: `Product added: ${newItem.initialQuantity} ${newItem.unit}(s) (${newItem.baseQuantity} total items)`
-    });
+    }, false);
 
     return newItem;
   };
 
   const updateItem = (id, updatedFields) => {
-    setItems(prev => prev.map(item => {
-      if (item.id === id) {
-        const qtyDiff = (Number(updatedFields.quantity) || 0) - item.quantity;
-        if (qtyDiff !== 0) {
-          addStockTransaction({
-            itemId: id,
-            type: 'Stock Adjustment',
-            quantity: qtyDiff,
-            reference: 'Manual Update',
-            remarks: 'Quantity updated via Item Edit form'
-          });
-        }
-        return {
-          ...item,
-          ...updatedFields,
-          quantity: Number(updatedFields.quantity) ?? item.quantity,
-          minStock: Number(updatedFields.minStock) ?? item.minStock,
-          maxStock: Number(updatedFields.maxStock) ?? item.maxStock,
-          costPrice: Number(updatedFields.costPrice) ?? item.costPrice,
-          sellingPrice: Number(updatedFields.sellingPrice) ?? item.sellingPrice,
-        };
-      }
-      return item;
-    }));
+    const item = items.find(row => row.id === id);
+    if (!item) return;
+    const updated = { ...item, ...updatedFields };
+    for (const key of ['quantity', 'minStock', 'maxStock', 'costPrice', 'sellingPrice']) {
+      updated[key] = Number(updatedFields[key] ?? item[key]);
+    }
+    const difference = updated.quantity - item.quantity;
+    if (difference) {
+      addStockTransaction({ itemId: id, type: 'Stock Adjustment', quantity: difference,
+        reference: 'Manual Update', remarks: 'Quantity updated via Item Edit form' }, false);
+    }
+    setItems(prev => prev.map(row => row.id === id ? updated : row));
   };
 
   const deleteItem = (id) => {
@@ -319,7 +285,7 @@ export const InventoryProvider = ({ children }) => {
   // 3. Purchase Orders
   const addPurchaseOrder = (po) => {
     const newId = purchaseOrders.length > 0 ? Math.max(...purchaseOrders.map(p => p.id)) + 1 : 1;
-    const poNumber = `PO-2026-${String(newId).padStart(3, '0')}`;
+    const poNumber = `PO-${new Date().getFullYear()}-${String(newId).padStart(3, '0')}`;
     const newPO = {
       ...po,
       id: newId,
@@ -362,7 +328,7 @@ export const InventoryProvider = ({ children }) => {
   // 4. Goods Received / Fulfill Purchase Order
   const receiveGoods = (grn) => {
     const newId = goodsReceived.length > 0 ? Math.max(...goodsReceived.map(g => g.id)) + 1 : 1;
-    const grnNumber = `GRN-2026-${String(newId).padStart(3, '0')}`;
+    const grnNumber = `GRN-${new Date().getFullYear()}-${String(newId).padStart(3, '0')}`;
     const newGRN = {
       ...grn,
       id: newId,
@@ -374,7 +340,8 @@ export const InventoryProvider = ({ children }) => {
     // Update PO status to Received
     setPurchaseOrders(prev => prev.map(po => {
       if (po.poNumber === grn.poNumber) {
-        return { ...po, status: 'Received' };
+        const remaining = remainingOrderItems(po, [newGRN, ...goodsReceived]);
+        return { ...po, status: remaining.length ? 'Pending' : 'Received' };
       }
       return po;
     }));
@@ -398,16 +365,15 @@ export const InventoryProvider = ({ children }) => {
         quantity: qty,
         reference: grnNumber,
         remarks: `Received via PO: ${grn.poNumber}. Condition: ${receivedItem.condition}. ${receivedItem.remarks || ''}`
-      });
+      }, false);
     });
   };
 
   // 5. Stock Transactions (Manual Entry)
-  const addStockTransaction = (tx) => {
-    const newId = stockTransactions.length > 0 ? Math.max(...stockTransactions.map(t => t.id)) + 1 : 1;
+  const addStockTransaction = (tx, adjustBalance = true) => {
+
     const qty = Number(tx.quantity);
     const newTx = {
-      id: newId,
       itemId: Number(tx.itemId),
       type: tx.type,
       quantity: qty,
@@ -416,26 +382,13 @@ export const InventoryProvider = ({ children }) => {
       remarks: tx.remarks || ''
     };
     
-    setStockTransactions(prev => [newTx, ...prev]);
+    setStockTransactions(prev => [{ ...newTx, id: prev.reduce((max, row) => Math.max(max, row.id), 0) + 1 }, ...prev]);
 
     // Update stock quantity for Manual Stock Operations
-    if (tx.reference !== 'Initial Stock' && !tx.reference.startsWith('GRN-') && tx.reference !== 'Manual Update') {
-      setItems(prev => prev.map(item => {
-        if (item.id === Number(tx.itemId)) {
-          // Adjust stock based on transaction type
-          // If transaction is Stock Out, Damaged Stock, Stock Transfer (out), quantity is negative
-          // In the forms, we pass positive numbers, so adjust based on transaction type:
-          let finalQty = item.quantity;
-          if (tx.type === 'Stock In' || tx.type === 'Returned Stock') {
-            finalQty += qty;
-          } else {
-            // Stock Out, Damaged Stock, Stock Transfer, Stock Adjustment (which can be negative)
-            finalQty += qty; // Assumes we passed negative for reductions and positive for additions
-          }
-          return { ...item, quantity: Math.max(0, finalQty) };
-        }
-        return item;
-      }));
+    if (adjustBalance) {
+      setItems(prev => prev.map(item => item.id === newTx.itemId
+        ? { ...item, quantity: Math.max(0, item.quantity + qty) }
+        : item));
     }
   };
 
@@ -462,29 +415,22 @@ export const InventoryProvider = ({ children }) => {
   };
 
   const updateMaterialRequirementStatus = (id, newStatus) => {
-    setMaterialRequirements(prev => prev.map(req => {
-      if (req.id === id) {
-        // If fulfilled, deduct from stock and add transaction
-        if (newStatus === 'Fulfilled' && req.status !== 'Fulfilled') {
-          const item = items.find(i => i.id === req.itemId);
-          const lab = laboratories.find(l => l.id === req.labId);
-          if (item) {
-            // Deduct stock
-            setItems(prevItems => prevItems.map(i => i.id === req.itemId ? { ...i, quantity: Math.max(0, i.quantity - req.requestedQuantity) } : i));
-            // Add transaction
-            addStockTransaction({
-              itemId: req.itemId,
-              type: 'Stock Out',
-              quantity: -req.requestedQuantity,
-              reference: `Req-Fulfill-${id}`,
-              remarks: `Fulfilled material request for ${lab?.name || 'Lab'}`
-            });
-          }
-        }
-        return { ...req, status: newStatus };
-      }
-      return req;
-    }));
+    const req = materialRequirements.find(entry => entry.id === id);
+    if (!req || req.status !== 'Pending') return false;
+    if (newStatus === 'Fulfilled') {
+      const item = items.find(row => row.id === req.itemId);
+      if (!item || item.quantity < req.requestedQuantity) return false;
+      const lab = laboratories.find(entry => entry.id === req.labId);
+      addStockTransaction({
+        itemId: req.itemId,
+        type: 'Stock Out',
+        quantity: -req.requestedQuantity,
+        reference: `Req-Fulfill-${id}`,
+        remarks: `Fulfilled material request for ${lab?.name || 'Lab'}`
+      });
+    }
+    setMaterialRequirements(prev => prev.map(entry => entry.id === id ? { ...entry, status: newStatus } : entry));
+    return true;
   };
 
   // 7. Material Supply Log (Manual Restock details)
@@ -507,14 +453,6 @@ export const InventoryProvider = ({ children }) => {
 
     // If delivered, automatically add to inventory
     if (newSupply.deliveryStatus === 'Delivered') {
-      setItems(prev => prev.map(item => {
-        if (item.id === Number(supply.itemId)) {
-          return { ...item, quantity: item.quantity + qty };
-        }
-        return item;
-      }));
-
-      // Log transaction
       addStockTransaction({
         itemId: Number(supply.itemId),
         type: 'Stock In',
@@ -596,10 +534,13 @@ export const InventoryProvider = ({ children }) => {
       laboratories, addLab, updateLab, deleteLab,
       materialRequirements, addMaterialRequirement, updateMaterialRequirementStatus,
       payments, addPayment,
-      settings, setSettings,
+      settings, setSettings, snapshot,
       notifications
     }}>
-      {children}
+      {saveError ? <p role="alert">{saveError}</p> : <>
+        {saving && <p role="status">Saving inventory?</p>}
+        <fieldset disabled={saving} className="min-w-0">{children}</fieldset>
+      </>}
     </InventoryContext.Provider>
   );
 };

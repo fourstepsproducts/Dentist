@@ -15,6 +15,7 @@ connectDB().then(() => {
 const app = express();
 
 app.use(cors());
+app.use('/api/inventory', express.json({ limit: '10mb' }), require('./routes/inventoryRoutes'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
@@ -26,6 +27,7 @@ app.use('/api/staff', require('./routes/staffRoutes'));
 app.use('/api/roles', require('./routes/roleRoutes'));
 app.use('/api/specializations', require('./routes/specializationRoutes'));
 app.use('/api/clinic-dashboard', require('./routes/clinicDashboardRoutes'));
+app.use('/api/attachments', require('./routes/attachmentRoutes'));
 app.use('/api/patients', require('./routes/patientRoutes'));
 app.use('/api/appointments', require('./routes/appointmentRoutes'));
 app.use('/api/diagnoses', require('./routes/diagnosisRoutes'));

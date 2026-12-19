@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils';
 
 const PatientSelector = ({
   value = '',
+  endpoint = '/patients',
   onChange,
   className,
   selectedPatient: propSelectedPatient
@@ -24,7 +25,7 @@ const PatientSelector = ({
     try {
       setLoading(true);
       const token = localStorage.getItem('token');
-      const res = await api.get('/patients', {
+      const res = await api.get(endpoint, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setPatients(res.data);
@@ -33,7 +34,7 @@ const PatientSelector = ({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => {
     fetchPatients();

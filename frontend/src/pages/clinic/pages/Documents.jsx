@@ -127,16 +127,24 @@ const Documents = () => {
           <h2 className="mb-3 font-semibold">All patients</h2>
           <Input type="search" aria-label="Search patients" placeholder="Search by name, patient ID, or phone"
             value={search} onChange={event => setSearch(event.target.value)} />
-          {matchingPatients?.length ? <ul className="mt-3 divide-y divide-slate-100">
-            {matchingPatients.map(patient => <li key={patient._id}>
-              <button type="button" onClick={() => handlePatientChange(patient)}
-                className="grid w-full grid-cols-1 items-center gap-x-3 gap-y-1 rounded-lg p-3 text-left hover:bg-blue-50 sm:grid-cols-[2fr_1fr_1fr]">
-                <span className="min-w-0 break-words"><strong>{patient.name}</strong> <span className="text-sm text-slate-500">{patient.patientId}</span></span>
-                <span className="text-sm tabular-nums text-slate-600">{patient.phone}</span>
-                <span className="text-sm font-medium text-blue-700 sm:text-right">Upload document</span>
-              </button>
-            </li>)}
-          </ul> : <p role="status" className="mt-3 text-sm text-slate-500">{patientError ? 'Unable to load patients.' : !patients ? 'Loading patients…' : query ? 'No matching patients.' : 'No registered patients.'}</p>}
+          {matchingPatients?.length ? <div className="mt-4 overflow-x-auto">
+            <table aria-label="Patients for document upload" className="w-full min-w-[22rem] table-fixed text-left">
+              <colgroup><col className="w-[46%]" /><col className="w-[27%]" /><col /></colgroup>
+              <thead className="border-b bg-slate-50 text-xs text-slate-600">
+                <tr>{['Patient name', 'Mobile', 'Document upload'].map(label =>
+                  <th key={label} scope="col" className="px-3 py-2.5 font-semibold">{label}</th>)}</tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {matchingPatients.map(patient => <tr key={patient._id} onClick={() => handlePatientChange(patient)}
+                  className="cursor-pointer align-middle hover:bg-blue-50 focus-within:bg-blue-50">
+                  <td className="break-words px-3 py-3"><strong>{patient.name}</strong> <span className="inline-block text-sm text-slate-500">{patient.patientId}</span></td>
+                  <td className="break-words px-3 py-3 text-sm tabular-nums text-slate-600">{patient.phone || '—'}</td>
+                  <td className="px-3 py-3"><button type="button" aria-label={`Upload document for ${patient.name}`}
+                    className="text-left text-sm font-medium text-blue-700 hover:underline">Upload document</button></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div> : <p role="status" className="mt-3 text-sm text-slate-500">{patientError ? 'Unable to load patients.' : !patients ? 'Loading patients…' : query ? 'No matching patients.' : 'No registered patients.'}</p>}
         </>}
       </Card>
 

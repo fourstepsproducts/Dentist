@@ -2,6 +2,52 @@ const Diagnosis = require('../models/Diagnosis');
 const Patient = require('../models/Patient');
 const User = require('../models/User');
 const { generateVisitNumber } = require('../utils/generateId');
+const Appointment = require('../models/Appointment');
+
+const checkedInStatus = { $in: ['Checked In', 'In Consultation'] };
+
+const getCheckedInAppointments = async (req, res) => {
+  try {
+    const appointments = await Appointment.find({ $or: [
+      { status: checkedInStatus },
+      { status: 'Completed', actualCheckInTime: { $ne: null }, visit: { $ne: null } },
+    ] })
+      .select('patient date actualCheckInTime status visit')
+      .populate({ path: 'patient', select: 'name patientId', match: { isDeleted: { $ne: true } } })
+      .sort({ actualCheckInTime: -1, date: -1 }).lean();
+    const visible = appointments.filter(a => a.patient);
+    res.json([...visible.filter(a => a.status !== 'Completed'), ...visible.filter(a => a.status === 'Completed')]);
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load checked-in appointments.' });
+  }
+};
+
+const openCheckedInVisit = async (req, res) => {
+  try {
+    const appointment = await Appointment.findOneAndUpdate(
+      { _id: req.params.id, status: checkedInStatus },
+      [{ $set: { visit: { $ifNull: ['$visit', new Diagnosis()._id] } } }],
+      { new: true, updatePipeline: true }
+    ).populate('doctor', 'name');
+    if (!appointment) return res.status(409).json({ message: 'This appointment is no longer checked in.' });
+    let visit = await Diagnosis.findById(appointment.visit);
+    if (!visit) {
+      visit = await Diagnosis.findOneAndUpdate({ _id: appointment.visit }, { $setOnInsert: {
+        patient: appointment.patient, appointment: appointment._id,
+        visitNumber: await generateVisitNumber(appointment.patient),
+        visitDate: appointment.actualCheckInTime || appointment.date,
+        attendingDoctorId: appointment.doctor?._id, attendingDoctor: appointment.doctor?.name || appointment.doctorName,
+        chiefComplaint: appointment.chiefComplaint, createdBy: req.user._id,
+      } }, { upsert: true, new: true });
+    }
+    if (!visit.patient.equals(appointment.patient) || visit.isClosed) {
+      return res.status(409).json({ message: 'This visit is unavailable for treatment entry.' });
+    }
+    res.json(visit);
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to open this appointment.' });
+  }
+};
 
 // @desc    Get all visit records for a specific patient
 // @route   GET /api/diagnoses?patientId=xxx
@@ -468,6 +514,8 @@ const deleteDiagnosis = async (req, res) => {
 };
 
 module.exports = {
+  getCheckedInAppointments,
+  openCheckedInVisit,
   getDiagnosesByPatient,
   createDiagnosis,
   logChiefComplaint,

@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const User = require('../models/User');
+const Diagnosis = require('../models/Diagnosis');
 // generateEmployeeId now uses an atomic MongoDB counter (Counters collection)
 // — no race conditions, IDs never reuse, deletions never affect future IDs
 const { generateEmployeeId } = require('../utils/generateId');
@@ -424,8 +425,17 @@ const getDashboardCounts = async (req, res) => {
 // @desc    Get financial reports overview
 // @route   GET /api/admin/financial-reports
 // @access  Private (Financial Reports permission or Admin)
-const getFinancialReports = (req, res) => {
-  res.status(501).json({ message: 'Financial reporting is unavailable until clinic billing is connected.' });
+const getFinancialReports = async (req, res) => {
+  try {
+    const [summary] = await Diagnosis.aggregate([
+      { $match: { cost: { $gt: 0 } } },
+      { $group: { _id: null, totalCharged: { $sum: '$cost' }, chargedVisits: { $sum: 1 } } },
+      { $project: { _id: 0, totalCharged: 1, chargedVisits: 1 } },
+    ]);
+    res.json(summary || { totalCharged: 0, chargedVisits: 0 });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load encounter charges.' });
+  }
 };
 
 module.exports = {

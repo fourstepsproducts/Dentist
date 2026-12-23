@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../../api';
+import PatientFiles from './PatientFiles';
 import { Card } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -13,42 +14,36 @@ import { calculateAge, formatDate } from '../../../utils/date';
 
 const Profile = () => {
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSearching, setIsSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState([]);
+  const [listStatus, setListStatus] = useState('Loading patients...');
+  const [sortOrder, setSortOrder] = useState("recent");
+  const [patients, setPatients] = useState([]);
   
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [patientDetails, setPatientDetails] = useState(null);
   const [appointments, setAppointments] = useState([]);
   const [isLoadingProfile, setIsLoadingProfile] = useState(false);
 
-  // Search for patients
-  const handleSearch = async (e) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) return;
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get('/patients', { signal: controller.signal })
+      .then(({ data }) => { setPatients(data); setListStatus(''); })
+      .catch(() => { if (!controller.signal.aborted) setListStatus('Unable to load patients.'); });
+    return () => controller.abort();
+  }, []);
 
-    try {
-      setIsSearching(true);
-      const { data } = await api.get(`/patients?search=${searchQuery}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      });
-      setSearchResults(data);
-      if (data.length === 1) {
-        handleSelectPatient(data[0]);
-      } else if (data.length === 0) {
-        showToast.error("Patient not found");
-      }
-    } catch (err) {
-      console.error(err);
-      showToast.error("Failed to search patient");
-    } finally {
-      setIsSearching(false);
-    }
-  };
+  const query = searchQuery.trim().toLowerCase();
+  const visiblePatients = patients.filter(patient =>
+    [patient.name, patient.patientId, patient.phone].some(value => String(value ?? '').toLowerCase().includes(query))
+  ).sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+    if (sortOrder === 'name') return byName;
+    return (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0) || byName;
+  });
 
   const handleSelectPatient = async (patient) => {
     setSelectedPatient(patient);
-    setSearchResults([]);
-    setSearchQuery('');
+    setPatientDetails(null);
+    setAppointments([]);
     
     try {
       setIsLoadingProfile(true);
@@ -89,50 +84,40 @@ const Profile = () => {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Patient Profile</h1>
           <p className="text-slate-500 text-sm mt-1">Search and view comprehensive patient history</p>
         </div>
-        {selectedPatient && (
+        {selectedPatient ? (
           <Button variant="outline" onClick={() => setSelectedPatient(null)} className="shrink-0">
-            Search Another Patient
+            Back to patients
           </Button>
+        ) : (
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
+            Sort by
+            <select value={sortOrder} onChange={e => setSortOrder(e.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+              <option value="recent">Recently registered</option>
+              <option value="name">Alphabetical (A–Z)</option>
+            </select>
+          </label>
         )}
       </div>
 
       {/* Search Section (Shown if no patient selected or searching again) */}
       {!selectedPatient && (
-        <Card className="p-8 mt-8 border-slate-200 bg-white/50 backdrop-blur-sm shadow-sm max-w-2xl mx-auto">
-          <div className="text-center mb-8">
-            <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
-              <User size={32} />
-            </div>
-            <h2 className="text-xl font-bold text-slate-900">Find Patient</h2>
-            <p className="text-slate-500 text-sm mt-1">Enter Patient ID, Name, or Phone number</p>
+        <Card className="p-5">
+          <div className="relative">
+            <Search size={18} className="absolute left-3 top-3 text-slate-400" />
+            <input type="search" aria-label="Search patients by name, ID, or phone" placeholder="Search by name, ID, or phone"
+              value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 py-2 pl-10 pr-3" />
           </div>
-          
-          <form onSubmit={handleSearch} className="relative">
-            <div className="relative flex items-center">
-              <Search className="absolute left-4 text-slate-400" size={20} />
-              <input
-                type="text"
-                placeholder="Search patient..."
-                className="w-full pl-12 pr-4 py-4 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 text-lg shadow-sm"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-              <Button type="submit" disabled={isSearching} className="absolute right-2 px-6 py-2 h-auto">
-                {isSearching ? 'Searching...' : 'Search'}
-              </Button>
-            </div>
-          </form>
-
-          {searchResults.length > 0 && (
+          {visiblePatients.length === 0 && <p className="mt-4 text-sm text-slate-500" role="status">{listStatus || (query ? 'No matching patients.' : 'No patients registered.')}</p>}
+          {visiblePatients.length > 0 && (
             <div className="mt-6 border border-slate-100 rounded-xl overflow-hidden bg-white shadow-sm">
               <div className="bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-500 uppercase tracking-wider border-b border-slate-100">
-                Select Patient ({searchResults.length} found)
+                Patients ({visiblePatients.length})
               </div>
               <ul className="divide-y divide-slate-50">
-                {searchResults.map(p => (
-                  <li 
-                    key={p._id} 
-                    className="p-4 hover:bg-blue-50/50 cursor-pointer transition-colors flex items-center justify-between group"
+                {visiblePatients.map(p => (
+                  <li key={p._id}><button type="button"
+                    className="w-full text-left p-4 hover:bg-blue-50/50 cursor-pointer transition-colors flex items-center justify-between group"
                     onClick={() => handleSelectPatient(p)}
                   >
                     <div className="flex items-center gap-4">
@@ -154,7 +139,7 @@ const Profile = () => {
                       </div>
                     </div>
                     <ChevronRight className="text-slate-300 group-hover:text-blue-500" />
-                  </li>
+                  </button></li>
                 ))}
               </ul>
             </div>
@@ -176,13 +161,13 @@ const Profile = () => {
               <Card className="overflow-hidden relative border-none shadow-md">
                 <div className="h-24 bg-gradient-to-r from-blue-600 to-indigo-600"></div>
                 <div className="px-6 pb-6 relative">
-                  <div className="flex flex-col sm:flex-row items-start sm:items-end -mt-12 gap-6">
-                    <div className="w-24 h-24 rounded-2xl border-4 border-white bg-white flex items-center justify-center text-4xl font-bold text-blue-600 shadow-lg">
+                  <div className="flex flex-col md:flex-row items-start gap-4 md:gap-6">
+                    <div className="-mt-12 w-24 h-24 shrink-0 rounded-2xl border-4 border-white bg-white flex items-center justify-center text-4xl font-bold text-blue-600 shadow-lg">
                       {patientDetails.name?.charAt(0)}
                     </div>
-                    <div className="flex-1 mb-2">
-                      <div className="flex items-center gap-3">
-                        <h2 className="text-2xl font-bold text-slate-900">{patientDetails.name}</h2>
+                    <div className="min-w-0 max-w-full flex-1 md:pt-4">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <h2 className="max-w-full break-words text-2xl font-bold text-slate-900">{patientDetails.name}</h2>
                         <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-bold tracking-wide">
                           ID: {patientDetails.patientId}
                         </span>
@@ -200,7 +185,7 @@ const Profile = () => {
                         <span className="flex items-center gap-1.5"><MapPin size={16} className="text-slate-400" /> {patientDetails.address}</span>
                       </div>
                     </div>
-                    <div className="mb-2 w-full sm:w-auto bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col items-end">
+                    <div className="md:mt-4 w-full md:w-auto bg-slate-50 p-4 rounded-xl border border-slate-100 flex flex-col items-end">
                       <span className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Total Treatment Value</span>
                       <span className="text-2xl font-black text-emerald-600">${totalTreatmentCost.toFixed(2)}</span>
                     </div>
@@ -208,6 +193,7 @@ const Profile = () => {
                 </div>
               </Card>
 
+              <PatientFiles key={patientDetails._id} patient={patientDetails} />
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 
                 {/* Left Column (Appointments & Stats) */}

@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../../api';
 import { Card } from '../../../components/ui/Card';
-import { PatientSelector } from '../../../components/ui/PatientSelector';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
-import { Plus, HelpCircle, FileText, UploadCloud } from 'lucide-react';
+import { Plus, FileText, UploadCloud } from 'lucide-react';
 import { showToast } from '../../../utils/toast';
 
 const Documents = () => {
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [patients, setPatients] = useState(null);
+  const [patientError, setPatientError] = useState(false);
+  const [search, setSearch] = useState('');
   const [docName, setDocName] = useState('');
   const [docType, setDocType] = useState('X-Ray');
   const [submitting, setSubmitting] = useState(false);
@@ -17,20 +19,24 @@ const Documents = () => {
   const [file, setFile] = useState(null);
   const [attachments, setAttachments] = useState([]);
   const [listError, setListError] = useState(false);
+  const [loading, setLoading] = useState(true);
   const patientId = selectedPatient?._id;
 
   useEffect(() => {
-    if (!patientId) return;
     const controller = new AbortController();
-    api.get(`/attachments/${patientId}`, { signal: controller.signal })
-      .then(({ data }) => setAttachments(current => [...data, ...current.filter(row => !data.some(existing => existing._id === row._id))]))
-      .catch(() => { if (!controller.signal.aborted) setListError(true); });
+    api.get('/attachments/patients', { signal: controller.signal })
+      .then(({ data }) => setPatients(data))
+      .catch(() => { if (!controller.signal.aborted) setPatientError(true); });
+    api.get('/attachments', { signal: controller.signal })
+      .then(({ data }) => setAttachments(data))
+      .catch(() => { if (!controller.signal.aborted) setListError(true); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [patientId]);
+  }, []);
 
   const download = async (doc) => {
     try {
-      const res = await api.get(`/attachments/${patientId}/${doc._id}`, { responseType: 'blob' });
+      const res = await api.get(`/attachments/${doc.patient._id}/${doc._id}`, { responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const link = document.createElement('a');
       link.href = url;
@@ -41,13 +47,26 @@ const Documents = () => {
       showToast.error('Could not download the attachment.');
     }
   };
-  const documents = [...(selectedPatient?.documents || []), ...attachments];
+  const documents = attachments.filter(doc => !patientId || doc.patient._id === patientId)
+    .sort((a, b) => new Date(b.uploadDate) - new Date(a.uploadDate));
+  const query = search.trim().toLowerCase();
+  const matchingPatients = patients?.filter(patient => [patient.name, patient.patientId, patient.phone]
+    .some(value => String(value ?? '').toLowerCase().includes(query)));
+
+  const deleteDocument = async (doc) => {
+    if (!window.confirm(`Delete “${doc.name}” for ${doc.patient.name}?`)) return;
+    try {
+      await api.delete(`/attachments/${doc.patient._id}/${doc._id}`);
+      setAttachments(rows => rows.filter(row => row._id !== doc._id));
+      showToast.success('Document deleted.');
+    } catch {
+      showToast.error('Could not delete the document.');
+    }
+  };
 
   const handlePatientChange = (patient) => {
     if (submitting || patient?._id === patientId) return;
-    setAttachments([]);
     setFile(null);
-    setListError(false);
     setSelectedPatient(patient);
     setDocName('');
     setDocType('X-Ray');
@@ -68,7 +87,7 @@ const Documents = () => {
         params: { name: docName.trim(), type: docType, filename: file.name },
         headers: { 'Content-Type': 'application/octet-stream' }
       });
-      setAttachments(rows => [...rows, data]);
+      setAttachments(rows => [...rows, { ...data, patient: selectedPatient }]);
       setFile(null);
       form.reset();
       setDocName('');
@@ -100,22 +119,28 @@ const Documents = () => {
       </div>
 
       {/* Patient Selection Header */}
-      <Card className="p-4 bg-slate-50/50">
-        <PatientSelector
-            endpoint="/attachments/patients"
-          value={selectedPatient?._id || ''}
-          onChange={handlePatientChange}
-        />
+      <Card className="p-4">
+        {selectedPatient ? <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-semibold">{selectedPatient.name} ({selectedPatient.patientId})</h2>
+          <button disabled={submitting} className="text-sm text-blue-700" onClick={() => handlePatientChange(null)}>Back to patients</button>
+        </div> : <>
+          <h2 className="mb-3 font-semibold">All patients</h2>
+          <Input type="search" aria-label="Search patients" placeholder="Search by name, patient ID, or phone"
+            value={search} onChange={event => setSearch(event.target.value)} />
+          {matchingPatients?.length ? <ul className="mt-3 divide-y divide-slate-100">
+            {matchingPatients.map(patient => <li key={patient._id}>
+              <button type="button" onClick={() => handlePatientChange(patient)}
+                className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-blue-50">
+                <span><strong>{patient.name}</strong> <span className="text-sm text-slate-500">{patient.patientId}</span></span>
+                <span className="text-sm text-slate-600">{patient.phone}</span>
+                <span className="text-sm font-medium text-blue-700">Upload document</span>
+              </button>
+            </li>)}
+          </ul> : <p role="status" className="mt-3 text-sm text-slate-500">{patientError ? 'Unable to load patients.' : !patients ? 'Loading patients…' : query ? 'No matching patients.' : 'No registered patients.'}</p>}
+        </>}
       </Card>
 
-      {!selectedPatient ? (
-        <Card className="p-12 text-center text-slate-400">
-          <HelpCircle size={40} className="mx-auto text-slate-300 mb-3" />
-          <p className="text-base font-semibold text-slate-600">No Patient Selected</p>
-          <p className="text-xs text-slate-400 mt-1">Please select an active patient from the dropdown above to manage medical files.</p>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {selectedPatient && <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* New Document Mock Upload Form */}
           <Card className="p-6 h-fit lg:col-span-1">
             <h3 className="font-bold text-sm text-slate-800 uppercase tracking-wider mb-4 flex items-center gap-1.5">
@@ -153,7 +178,7 @@ const Documents = () => {
                 <input type="file" required aria-label="Select file to attach" onChange={e => setFile(e.target.files[0])} />
                 <span className="text-[10px] text-slate-400 mt-0.5">Maximum size: 5MB</span>
               </div>
-              <Button type="submit" className="w-full" disabled={submitting}>
+              <Button type="submit" className="w-full" disabled={submitting || loading}>
                 <Plus size={16} className="mr-1.5" />
                 {submitting ? 'Uploading...' : 'Save File Record'}
               </Button>
@@ -167,23 +192,27 @@ const Documents = () => {
               Uploaded Files History
             </h3>
             {listError && <p role="alert">Could not load saved attachments.</p>}
-            {documents.length === 0 ? (
+            {loading ? <p role="status">Loading documents…</p> : documents.length === 0 ? (
               <div className="p-8 text-center text-slate-400 italic text-sm">
-                No clinical documents uploaded for this patient.
+                {!listError && 'No documents uploaded.'}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="text-xs text-slate-500 uppercase bg-slate-50 border-b border-slate-100">
                     <tr>
+                      <th className="px-4 py-3 font-medium">Patient</th>
                       <th className="px-4 py-3 font-medium">Document / File Name</th>
                       <th className="px-4 py-3 font-medium">Category Type</th>
                       <th className="px-4 py-3 font-medium text-right">Upload Date</th>
+                      <th className="px-4 py-3 font-medium">Uploaded by</th>
+                      <th className="px-4 py-3 font-medium">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {[...documents].reverse().map((doc, index) => (
-                      <tr key={index} className="hover:bg-slate-50/30 transition-colors">
+                    {documents.map(doc => (
+                      <tr key={doc._id} className="hover:bg-slate-50/30 transition-colors">
+                        <td className="px-4 py-3">{doc.patient.name} ({doc.patient.patientId})</td>
                         <td className="px-4 py-3 font-semibold text-slate-800 flex items-center gap-2">
                           <FileText size={14} className="text-slate-400 shrink-0" />
                           {doc.filename ? <button className="text-blue-600 underline" onClick={() => download(doc)}>{doc.name}</button> : `${doc.name} (record only)`}
@@ -194,6 +223,8 @@ const Documents = () => {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-slate-400 text-right text-xs font-medium">{formatDate(doc.uploadDate)}</td>
+                        <td className="px-4 py-3">{doc.uploadedBy || 'Not recorded'}</td>
+                        <td className="px-4 py-3"><button className="text-red-700 hover:underline" onClick={() => deleteDocument(doc)}>Delete</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -201,8 +232,7 @@ const Documents = () => {
               </div>
             )}
           </Card>
-        </div>
-      )}
+        </div>}
     </div>
   );
 };

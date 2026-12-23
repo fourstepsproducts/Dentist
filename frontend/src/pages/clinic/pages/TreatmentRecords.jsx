@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import api from '../../../api';
 import { Card } from '../../../components/ui/Card';
 import { PatientSelector } from '../../../components/ui/PatientSelector';
@@ -6,7 +6,7 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import {
-  HelpCircle, Activity, CalendarDays, Loader2, Stethoscope,
+  Activity, CalendarDays, Loader2, Stethoscope,
   IndianRupee, CheckCircle2, AlertCircle, Trash2
 } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -38,6 +38,41 @@ const FOLLOW_UP_REASONS = [
 
 const TreatmentRecords = () => {
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [appointments, setAppointments] = useState([]);
+  const [queueMessage, setQueueMessage] = useState('Loading checked-in patients…');
+  const [opening, setOpening] = useState(false);
+  useEffect(() => {
+    if (selectedPatient) return;
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const { data } = await api.get('/diagnoses/checked-in', { signal: controller.signal });
+        setAppointments(data);
+        setQueueMessage(data.length ? '' : 'No patients are currently checked in.');
+      } catch {
+        if (!controller.signal.aborted) setQueueMessage('Unable to load checked-in patients.');
+      }
+    };
+    load();
+    const timer = window.setInterval(load, 30000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [selectedPatient]);
+
+  const openAppointment = async (appointment) => {
+    setOpening(true);
+    try {
+      const { data: visit } = appointment.status === 'Completed'
+        ? await api.get(`/diagnoses/${appointment.visit}`)
+        : await api.post(`/diagnoses/checked-in/${appointment._id}/open`);
+      handlePatientChange(appointment.patient);
+      setSelectedVisitId(visit._id);
+      if (visit.diagnosis && visit.diagnosis !== '—') handleEditVisit(visit);
+    } catch (error) {
+      showToast.error(error.response?.data?.message || 'Unable to open this appointment.');
+    } finally {
+      setOpening(false);
+    }
+  };
   const [visits, setVisits] = useState([]);
   const [visitsLoading, setVisitsLoading] = useState(false);
   const [selectedVisitId, setSelectedVisitId] = useState('');
@@ -332,19 +367,31 @@ const TreatmentRecords = () => {
 
       {/* Patient Selection Header */}
       <Card className="p-4 bg-slate-50/50">
-        <PatientSelector
+        <div inert={opening ? true : undefined}><PatientSelector
           value={selectedPatient?._id || ''}
+          selectedPatient={selectedPatient}
           onChange={handlePatientChange}
-        />
+        /></div>
+        {selectedPatient && <button className="mt-3 text-sm text-blue-700" onClick={() => handlePatientChange(null)}>Back to checked-in patients</button>}
       </Card>
 
-      {!selectedPatient ? (
-        <Card className="p-12 text-center text-slate-400">
-          <HelpCircle size={40} className="mx-auto text-slate-300 mb-3" />
-          <p className="text-base font-semibold text-slate-600">No Patient Selected</p>
-          <p className="text-xs text-slate-400 mt-1">Please select an active patient from the dropdown above to record treatment details.</p>
+      {!selectedPatient && (
+        <Card className="p-5 space-y-3">
+          <h2 className="font-semibold">Checked-in patients</h2>
+          {queueMessage && <p role="status" className="text-sm text-slate-500">{queueMessage}</p>}
+          {appointments.map(appointment => (
+            <button type="button" key={appointment._id} disabled={opening} onClick={() => openAppointment(appointment)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-left hover:bg-blue-50">
+              <span>{appointment.patient.name} <span className="text-slate-500">({appointment.patient.patientId})</span></span>
+              <span className="text-sm text-slate-600">{new Date(appointment.date).toLocaleString('en-IN')}</span>
+              <span className="text-sm text-slate-600">{appointment.status}</span>
+              <span className="text-sm font-medium text-blue-700">{appointment.status === 'Completed' ? 'Open existing record' : 'Open treatment form'}</span>
+            </button>
+          ))}
         </Card>
-      ) : (
+      )}
+
+      {selectedPatient && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           
           {/* Form Card with Two Independent Tabs */}

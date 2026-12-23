@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const {
   getDiagnosesByPatient,
+  getCheckedInAppointments,
+  openCheckedInVisit,
   createDiagnosis,
   logChiefComplaint,
   logTreatmentRecord,
@@ -12,6 +14,8 @@ const { protect, requirePermission } = require('../middleware/authMiddleware');
 
 // All diagnosis endpoints require a valid auth token
 router.use(protect);
+router.get('/checked-in', requirePermission('Treatment Records'), getCheckedInAppointments);
+router.post('/checked-in/:id/open', requirePermission('Treatment Records'), openCheckedInVisit);
 
 // POST /api/diagnoses/complaint  →  log/update chief complaint for a specific visit
 router.post('/complaint', requirePermission('Clinical Visits', 'Appointments'), logChiefComplaint);

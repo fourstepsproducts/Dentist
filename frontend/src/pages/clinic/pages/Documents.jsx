@@ -130,10 +130,10 @@ const Documents = () => {
           {matchingPatients?.length ? <ul className="mt-3 divide-y divide-slate-100">
             {matchingPatients.map(patient => <li key={patient._id}>
               <button type="button" onClick={() => handlePatientChange(patient)}
-                className="flex w-full flex-wrap items-center justify-between gap-3 rounded-lg p-3 text-left hover:bg-blue-50">
-                <span><strong>{patient.name}</strong> <span className="text-sm text-slate-500">{patient.patientId}</span></span>
-                <span className="text-sm text-slate-600">{patient.phone}</span>
-                <span className="text-sm font-medium text-blue-700">Upload document</span>
+                className="grid w-full grid-cols-1 items-center gap-x-3 gap-y-1 rounded-lg p-3 text-left hover:bg-blue-50 sm:grid-cols-[2fr_1fr_1fr]">
+                <span className="min-w-0 break-words"><strong>{patient.name}</strong> <span className="text-sm text-slate-500">{patient.patientId}</span></span>
+                <span className="text-sm tabular-nums text-slate-600">{patient.phone}</span>
+                <span className="text-sm font-medium text-blue-700 sm:text-right">Upload document</span>
               </button>
             </li>)}
           </ul> : <p role="status" className="mt-3 text-sm text-slate-500">{patientError ? 'Unable to load patients.' : !patients ? 'Loading patients…' : query ? 'No matching patients.' : 'No registered patients.'}</p>}

@@ -381,11 +381,11 @@ const TreatmentRecords = () => {
           {queueMessage && <p role="status" className="text-sm text-slate-500">{queueMessage}</p>}
           {appointments.map(appointment => (
             <button type="button" key={appointment._id} disabled={opening} onClick={() => openAppointment(appointment)}
-              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-left hover:bg-blue-50">
-              <span>{appointment.patient.name} <span className="text-slate-500">({appointment.patient.patientId})</span></span>
-              <span className="text-sm text-slate-600">{new Date(appointment.date).toLocaleString('en-IN')}</span>
+              className="grid w-full grid-cols-1 items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 p-3 text-left hover:bg-blue-50 md:grid-cols-[3fr_3fr_2fr_2fr]">
+              <span className="min-w-0 break-words">{appointment.patient.name} <span className="text-slate-500">({appointment.patient.patientId})</span></span>
+              <span className="text-sm tabular-nums text-slate-600">{new Date(appointment.date).toLocaleString('en-IN')}</span>
               <span className="text-sm text-slate-600">{appointment.status}</span>
-              <span className="text-sm font-medium text-blue-700">{appointment.status === 'Completed' ? 'Open existing record' : 'Open treatment form'}</span>
+              <span className="text-sm font-medium text-blue-700 md:text-right">{appointment.status === 'Completed' ? 'Open existing record' : 'Open treatment form'}</span>
             </button>
           ))}
         </Card>
